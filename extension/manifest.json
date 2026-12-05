@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "PriceWatcher (Tara)",
-  "version": "0.1",
+  "name": "PriceWatcher",
+  "version": "0.2",
   "description": "Show tracked product prices (reads repo CSV).",
-  "permissions": ["storage"],
+  "host_permissions": ["https://raw.githubusercontent.com/*"],
   "action": { "default_popup": "popup.html" }
 }

@@ -1,21 +1,19 @@
-<!doctype html><html><body>
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<style>
+  body{width:300px;margin:0;padding:14px;font:13px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;color:#1a1a1a}
+  h3{margin:0 0 10px;font-size:15px}
+  .item{padding:8px 0;border-top:1px solid #eee}
+  .item b{display:block}
+  .p{font-size:16px;font-weight:700}
+  a{color:#2b6cb0}
+</style>
+</head>
+<body>
 <h3>PriceWatcher</h3>
-<div id="list">Loading...</div>
-<script>
-const RAW_CSV_URL = "https://raw.githubusercontent.com/your-username/Pricehistory/main/prices.csv";
-async function load(){
-  try{
-    const r = await fetch(RAW_CSV_URL);
-    const txt = await r.text();
-    const lines = txt.trim().split('\\n').slice(1);
-    const map = {};
-    lines.forEach(l => {
-      const [url,site,name,price,checked_at] = l.split(',');
-      map[url] = {name,price,checked_at};
-    });
-    const html = Object.keys(map).map(u => `<div><b>${map[u].name}</b><br/>₹${map[u].price} <a href="${u}" target="_blank">open</a></div><hr/>`).join('');
-    document.getElementById('list').innerHTML = html || 'No data';
-  }catch(e){ document.getElementById('list').innerText='Error loading'; }
-}
-load();
-</script></body></html>
+<div id="list">Loading…</div>
+<script src="popup.js"></script>
+</body>
+</html>

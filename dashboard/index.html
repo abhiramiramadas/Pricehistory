@@ -1,41 +1,111 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <title>Price Tracker Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Pricehistory</title>
   <style>
-    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;margin:24px}
-    table{border-collapse:collapse;width:100%}
-    th,td{border:1px solid #ddd;padding:8px;text-align:left}
+    :root{--bg:#fafaf8;--fg:#1a1a1a;--mute:#777;--line:#e6e4df;--down:#2f855a;--up:#c53030}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    main{max-width:960px;margin:0 auto;padding:40px 20px}
+    h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em}
+    .sub{color:var(--mute);margin:0 0 32px}
+    .grid{display:grid;gap:16px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px}
+    .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+    .name{font-weight:600}
+    .name a{color:inherit;text-decoration:none}
+    .name a:hover{text-decoration:underline}
+    .price{font-size:26px;font-weight:700;letter-spacing:-.02em}
+    .meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-top:6px}
+    .down{color:var(--down)} .up{color:var(--up)}
+    .card img{width:100%;margin-top:14px;border-radius:8px;border:1px solid var(--line)}
+    .err{color:var(--up)}
   </style>
 </head>
 <body>
-  <h1>Price Tracker Dashboard</h1>
-  <p>Shows latest price per product.</p>
-  <table id="tbl"><thead><tr><th>Product</th><th>Price</th><th>Last checked</th><th>Graph</th></tr></thead><tbody></tbody></table>
-  <script>
-    const RAW_CSV_URL = "https://raw.githubusercontent.com/abhiramiramadas/Pricehistory/main/prices.csv";
-    async function load() {
-      try {
-        const r = await fetch(RAW_CSV_URL);
-        if(!r.ok){ document.body.insertAdjacentHTML('beforeend','<p>CSV not found yet.</p>'); return; }
-        const txt = await r.text();
-        const lines = txt.trim().split('\\n').slice(1);
-        // get last entry per URL
-        const map = {};
-        for(const line of lines){
-          const [url,site,name,price,checked_at] = line.split(',');
-          map[url] = {name, price, checked_at};
-        }
-        const tbody = document.querySelector('#tbl tbody');
-        for(const u in map){
-          const item = map[u];
-          const gname = 'graphs/' + u.replace(/[^0-9a-zA-Z]+/g,'_').slice(0,80) + '.png';
-          tbody.insertAdjacentHTML('beforeend', `<tr><td><a href="${u}" target="_blank">${item.name}</a></td><td>₹${item.price}</td><td>${item.checked_at}</td><td><a href="${gname}" target="_blank">graph</a></td></tr>`);
-        }
-      } catch(e){ console.error(e); document.body.insertAdjacentHTML('beforeend','<p>Error loading CSV</p>'); }
+<main>
+  <h1>Pricehistory</h1>
+  <p class="sub" id="sub">Loading…</p>
+  <div class="grid" id="list"></div>
+</main>
+<script>
+  // Served from GitHub Pages: ../prices.csv sits next to this folder.
+  // Opened from anywhere else, fall back to the raw file on GitHub.
+  const SOURCES = ["../prices.csv", "https://raw.githubusercontent.com/abhiramiramadas/Pricehistory/main/prices.csv"];
+  const GRAPH_BASE = "../graphs/";
+  const RAW_BASE = "https://raw.githubusercontent.com/abhiramiramadas/Pricehistory/main/graphs/";
+
+  // CSV parser that respects quoted fields (old rows have commas in names)
+  function parseCSV(txt){
+    const rows=[]; let row=[], f="", q=false;
+    for(let i=0;i<txt.length;i++){
+      const c=txt[i];
+      if(q){ if(c=='"'){ if(txt[i+1]=='"'){f+='"';i++;} else q=false; } else f+=c; }
+      else if(c=='"') q=true;
+      else if(c==','){ row.push(f); f=""; }
+      else if(c=='\n'){ row.push(f); rows.push(row); row=[]; f=""; }
+      else if(c!='\r') f+=c;
     }
-    load();
-  </script>
+    if(f||row.length){ row.push(f); rows.push(row); }
+    return rows;
+  }
+  const graphName = u => u.replace(/[^a-zA-Z0-9]+/g,"_") + ".png"; // same as price_tracker.py
+  const inr = n => "₹" + Number(n).toLocaleString("en-IN");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const ago = iso => {
+    const m = Math.round((Date.now() - new Date(iso + "Z")) / 60000);
+    if (m < 60) return m + " min ago";
+    if (m < 1440) return Math.round(m/60) + " h ago";
+    return Math.round(m/1440) + " d ago";
+  };
+
+  async function fetchCSV(){
+    for(const src of SOURCES){
+      try{ const r = await fetch(src, {cache:"no-store"}); if(r.ok) return {txt: await r.text(), src}; }catch(e){}
+    }
+    throw new Error("Couldn't load prices.csv");
+  }
+
+  async function load(){
+    try{
+      const {txt, src} = await fetchCSV();
+      const rows = parseCSV(txt.trim()).slice(1).filter(r => r.length >= 5);
+      const by = {};
+      for(const [url,site,name,price,at] of rows){
+        (by[url] ||= {url, site, name, hist: []}).hist.push({p:+price, at});
+        by[url].name = name;
+      }
+      const cutoff = Date.now() - 30*864e5;
+      const html = Object.values(by).map(it => {
+        const h = it.hist, last = h[h.length-1];
+        const prev = [...h].reverse().find(x => x.p !== last.p);
+        const low30 = Math.min(...h.filter(x => new Date(x.at+"Z") >= cutoff).map(x => x.p), last.p);
+        const lowAll = Math.min(...h.map(x => x.p));
+        let change = "no change yet";
+        if(prev){
+          const d = last.p - prev.p, pct = (Math.abs(d)/prev.p*100).toFixed(1);
+          change = `<span class="${d<0?"down":"up"}">${d<0?"▼":"▲"} ${inr(Math.abs(d))} (${pct}%)</span> vs ${inr(prev.p)}`;
+        }
+        const g = (src.startsWith("http") ? RAW_BASE : GRAPH_BASE) + graphName(it.url);
+        return `<div class="card">
+          <div class="top">
+            <div class="name"><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.name)}</a></div>
+            <div class="price">${inr(last.p)}</div>
+          </div>
+          <div class="meta"><span>${change}</span><span>30-day low ${inr(low30)}</span><span>all-time low ${inr(lowAll)}</span><span>checked ${ago(last.at)}</span></div>
+          <img src="${g}" alt="price graph" loading="lazy" onerror="this.remove()"/>
+        </div>`;
+      }).join("");
+      document.getElementById("list").innerHTML = html || "<p>No data yet.</p>";
+      document.getElementById("sub").textContent = `${Object.keys(by).length} products · ${rows.length} readings`;
+    }catch(e){
+      console.error(e);
+      document.getElementById("sub").innerHTML = '<span class="err">Error loading prices.csv</span>';
+    }
+  }
+  load();
+</script>
 </body>
 </html>

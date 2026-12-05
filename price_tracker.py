@@ -1,17 +1,24 @@
-# ---------- Patched Price Tracker (Tara Edition) ----------
-# Fixes false price detections like ₹1996 on Amazon
+# ---------- Price Tracker ----------
+# Reads products.json, scrapes current prices, stores history in SQLite,
+# exports prices.csv + graphs, and pings Telegram on real price drops.
 
-import requests
-from bs4 import BeautifulSoup
+import csv
+import html
+import json
+import os
+import random
 import re
 import sqlite3
 import time
-import json
-from datetime import datetime, timedelta
-import os
-import random
-import csv
+from datetime import datetime, timedelta, timezone
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.dates as mdates
+import matplotlib.ticker
 import matplotlib.pyplot as plt
+import requests
+from bs4 import BeautifulSoup
 
 # ---------- Config ----------
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -22,50 +29,99 @@ PRODUCTS_FILE = "products.json"
 CSV_PATH = "prices.csv"
 GRAPHS_DIR = "graphs"
 
-# REALISTIC PRICE FILTERING
-MIN_REAL_IPHONE_PRICE = 40000
-MAX_REAL_IPHONE_PRICE = 200000
+# Anything outside this range is not an iPhone price (EMI, accessories, etc.)
+MIN_REAL_PRICE = 30000
+MAX_REAL_PRICE = 250000
+
+# A jump bigger than this vs the last saved price must be seen twice in a row
+# before it's accepted. Stops one bad scrape from firing a fake alert.
+SPIKE_THRESHOLD = 0.15
+CONFIRM_TOLERANCE = 0.02
 
 USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
 ]
 
 COMMON_HEADERS = {
-    "Accept-Language": "en-US,en;q=0.9,en-IN;q=0.8",
+    "Accept-Language": "en-IN,en;q=0.9",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Connection": "keep-alive",
-    "Referer": "https://www.google.com/",
 }
 
 session = requests.Session()
 
+
+def now_utc():
+    # naive ISO string in UTC, same format as the existing history
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 # ---------- DB ----------
+def db():
+    return sqlite3.connect(DB_PATH)
+
+
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS price_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        url TEXT,
-        site TEXT,
-        product_name TEXT,
-        price INTEGER,
-        checked_at TEXT
-    )
-    """)
-    conn.commit()
-    conn.close()
+    with db() as conn:
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS price_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT,
+            site TEXT,
+            product_name TEXT,
+            price INTEGER,
+            checked_at TEXT
+        )""")
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS pending_price (
+            url TEXT PRIMARY KEY,
+            price INTEGER,
+            seen_at TEXT
+        )""")
+
 
 def save_price(url, site, name, price):
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute(
-        "INSERT INTO price_history (url, site, product_name, price, checked_at) VALUES (?,?,?,?,?)",
-        (url, site, name, price, datetime.utcnow().isoformat())
-    )
-    conn.commit()
-    conn.close()
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO price_history (url, site, product_name, price, checked_at) VALUES (?,?,?,?,?)",
+            (url, site, name, price, now_utc().isoformat()),
+        )
+
+
+def last_price(url):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT price FROM price_history WHERE url = ? ORDER BY id DESC LIMIT 1", (url,)
+        ).fetchone()
+    return row[0] if row else None
+
+
+def get_pending(url):
+    with db() as conn:
+        row = conn.execute("SELECT price FROM pending_price WHERE url = ?", (url,)).fetchone()
+    return row[0] if row else None
+
+
+def set_pending(url, price):
+    with db() as conn:
+        if price is None:
+            conn.execute("DELETE FROM pending_price WHERE url = ?", (url,))
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO pending_price (url, price, seen_at) VALUES (?,?,?)",
+                (url, price, now_utc().isoformat()),
+            )
+
+
+def last_30d_low(url):
+    cutoff = (now_utc() - timedelta(days=30)).isoformat()
+    with db() as conn:
+        row = conn.execute(
+            "SELECT MIN(price) FROM price_history WHERE url = ? AND checked_at >= ?", (url, cutoff)
+        ).fetchone()
+    return row[0] if row else None
+
 
 # ---------- Telegram ----------
 def send_telegram_message(text):
@@ -73,7 +129,8 @@ def send_telegram_message(text):
         print("Telegram not configured")
         return
     api = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    payload = {"chat_id": CHAT_ID, "text": text, "parse_mode": "Markdown"}
+    payload = {"chat_id": CHAT_ID, "text": text, "parse_mode": "HTML",
+               "disable_web_page_preview": True}
     try:
         r = requests.post(api, json=payload, timeout=10)
         if r.status_code != 200:
@@ -81,233 +138,252 @@ def send_telegram_message(text):
     except Exception as e:
         print("Telegram exception:", e)
 
-# ---------- HTTP helpers ----------
-def get_headers():
-    h = COMMON_HEADERS.copy()
-    h["User-Agent"] = random.choice(USER_AGENTS)
-    return h
 
+# ---------- HTTP ----------
 def get_page(url, max_retries=2):
-    headers = get_headers()
-    try:
-        domain = re.match(r"https?://([^/]+)", url).group(0)
-        headers["Referer"] = domain
-    except:
-        pass
     for attempt in range(max_retries + 1):
+        headers = COMMON_HEADERS.copy()
+        headers["User-Agent"] = random.choice(USER_AGENTS)
         try:
-            r = session.get(url, headers=headers, timeout=20)
+            r = session.get(url, headers=headers, timeout=25)
             r.raise_for_status()
             return r.text
         except Exception as e:
-            print(f"Fetch attempt {attempt+1} failed for {url}: {e}")
-            time.sleep(2 + attempt)
+            print(f"Fetch attempt {attempt + 1} failed for {url}: {e}")
+            time.sleep(3 + attempt * 2)
     return None
 
-# ---------- Flipkart API ----------
-def fetch_flipkart_price_by_pid(pid):
-    API_ENDPOINTS = [
-        "https://www.flipkart.com/api/3/page/dynamic/product?pid={pid}",
-        "https://www.flipkart.com/api/3/product/{pid}",
-        "https://www.flipkart.com/api/3/page/json/product?pid={pid}",
-    ]
-    for endpoint in API_ENDPOINTS:
-        url = endpoint.format(pid=pid)
-        try:
-            r = session.get(url, headers=get_headers(), timeout=10)
-            if r.status_code != 200:
-                continue
-            data = parse_json_safely(r)
-            if data:
-                price = find_price_in_json(data)
-                if price and MIN_REAL_IPHONE_PRICE <= price <= MAX_REAL_IPHONE_PRICE:
-                    return price
-        except:
-            continue
-    return None
 
-def parse_json_safely(resp):
-    try:
-        return resp.json()
-    except:
-        txt = resp.text
-        m = re.search(r"({.+})", txt, re.S)
-        if m:
-            try:
-                return json.loads(m.group(1))
-            except:
-                return None
-    return None
-
-def find_price_in_json(obj):
-    if isinstance(obj, dict):
-        for k,v in obj.items():
-            if isinstance(v, (dict,list)):
-                r = find_price_in_json(v)
-                if r: return r
-            else:
-                if "price" in str(k).lower():
-                    n = only_digits(v)
-                    if n: return n
-    elif isinstance(obj, list):
-        for item in obj:
-            r = find_price_in_json(item)
-            if r: return r
-    return None
-
-# ---------- Helpers ----------
-def only_digits(s):
-    s = str(s)
-    num = re.sub(r"[^\d]", "", s)
-    if not num: return None
-    try:
-        return int(num)
-    except:
+# ---------- Parsing ----------
+def to_int(s):
+    if s is None:
         return None
+    s = str(s).split(".")[0]  # drop paise: "59900.00" -> "59900"
+    num = re.sub(r"[^\d]", "", s)
+    return int(num) if num else None
 
-def is_valid_price(n):
-    if not n: return False
-    return MIN_REAL_IPHONE_PRICE <= n <= MAX_REAL_IPHONE_PRICE
 
-# ---------- Amazon / HTML scraping ----------
+def valid(n):
+    return n is not None and MIN_REAL_PRICE <= n <= MAX_REAL_PRICE
+
+
+def site_of(url):
+    u = url.lower()
+    if "flipkart." in u:
+        return "flipkart"
+    if "amazon." in u:
+        return "amazon"
+    if "myg." in u:
+        return "myg"
+    return "other"
+
+
+def price_from_jsonld(soup):
+    """Product schema in <script type=application/ld+json> — the page's own
+    declared selling price. Flipkart and many shops ship this."""
+    def walk(node):
+        if isinstance(node, list):
+            for n in node:
+                yield from walk(n)
+        elif isinstance(node, dict):
+            if "@graph" in node:
+                yield from walk(node["@graph"])
+            t = node.get("@type")
+            types = t if isinstance(t, list) else [t]
+            if "Product" in types and "offers" in node:
+                offers = node["offers"]
+                offers = offers if isinstance(offers, list) else [offers]
+                for o in offers:
+                    if isinstance(o, dict):
+                        yield o.get("price") or o.get("lowPrice")
+
+    for tag in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(tag.string or tag.get_text() or "")
+        except Exception:
+            continue
+        for p in walk(data):
+            n = to_int(p)
+            if valid(n):
+                return n
+    return None
+
+
+# Order matters: most specific (the main buy box) first.
 AMAZON_SELECTORS = [
-    ".a-price .a-offscreen",
+    "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen",
+    "#corePriceDisplay_desktop_feature_div .a-price .a-offscreen",
+    "#corePrice_feature_div .a-price .a-offscreen",
+    "#corePrice_desktop .a-price .a-offscreen",
+    "#apex_desktop .priceToPay .a-offscreen",
+    "#apex_desktop .a-price .a-offscreen",
+    ".priceToPay .a-offscreen",
+    "#priceblock_dealprice",
     "#priceblock_ourprice",
-    "#priceblock_dealprice"
+]
+AMAZON_WHOLE_SELECTORS = [
+    "#corePriceDisplay_desktop_feature_div .priceToPay .a-price-whole",
+    "#corePriceDisplay_desktop_feature_div .a-price-whole",
+    "#apex_desktop .a-price-whole",
 ]
 
-def extract_price_html(soup, url, full_text):
-    url_l = url.lower()
+FLIPKART_SELECTORS = [
+    "div.Nx9bqj.CxhGGd",
+    "div._30jeq3._16Jk6d",
+]
 
-    selectors = AMAZON_SELECTORS if "amazon" in url_l else [".price", ".offer-price"]
 
-    # structured extraction first
+def price_from_selectors(soup, selectors):
     for sel in selectors:
         el = soup.select_one(sel)
         if el:
-            n = only_digits(el.get_text())
-            if is_valid_price(n):
+            n = to_int(el.get_text())
+            if valid(n):
                 return n
-
-    # reject obvious EMI values
-    emi_vals = re.findall(r"₹\s*([\d,]+)\s*/\s*month", full_text, re.I)
-    if emi_vals:
-        pass  # ignore
-
-    # fallback regex, but ONLY allow valid range
-    for m in re.finditer(r"₹\s*([\d,]{4,7})", full_text):
-        n = only_digits(m.group(1))
-        if is_valid_price(n):
-            return n
-
     return None
 
-# ---------- Main Check ----------
+
+def extract_price(html_text, url):
+    soup = BeautifulSoup(html_text, "html.parser")
+    site = site_of(url)
+
+    if site == "amazon":
+        low = html_text.lower()
+        if "captcha" in low and "validatecaptcha" in low:
+            print("Amazon served a captcha page, skipping")
+            return None
+        return (price_from_selectors(soup, AMAZON_SELECTORS)
+                or price_from_selectors(soup, AMAZON_WHOLE_SELECTORS)
+                or price_from_jsonld(soup))
+
+    if site == "flipkart":
+        return price_from_jsonld(soup) or price_from_selectors(soup, FLIPKART_SELECTORS)
+
+    # generic shop: structured data, then meta tags
+    n = price_from_jsonld(soup)
+    if n:
+        return n
+    for attr in ("product:price:amount", "og:price:amount"):
+        m = soup.find("meta", attrs={"property": attr})
+        if m and valid(to_int(m.get("content"))):
+            return to_int(m.get("content"))
+    # NOTE: deliberately no "first ₹ number on the page" fallback — that's what
+    # used to pick up prices from 'similar products' cards and EMI banners.
+    return None
+
+
+# ---------- Main check ----------
 def check_item(item):
     url = item.get("url")
-    pid = item.get("flipkart_pid")
     name = item.get("name") or url
+    site = site_of(url)
 
-    price = None
-
-    # Try Flipkart API
-    if pid:
-        price = fetch_flipkart_price_by_pid(pid)
-        if price: site = "flipkart"
-        else: site = "unknown"
-
-    # Fallback: HTML scraping
-    if price is None and url:
-        html = get_page(url)
-        if not html:
-            print("Failed to fetch", url)
-            return
-        soup = BeautifulSoup(html, "html.parser")
-        price = extract_price_html(soup, url, html)
-        site = "amazon" if "amazon" in url.lower() else "unknown"
-
+    page = get_page(url)
+    if not page:
+        print("Failed to fetch", url)
+        return
+    price = extract_price(page, url)
     if price is None:
-        print("No valid price found for", url)
+        print("No valid price found for", name)
         return
 
-    # Compare to last
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("SELECT price FROM price_history WHERE url = ? ORDER BY id DESC LIMIT 1", (url,))
-    row = cur.fetchone()
-    conn.close()
+    old = last_price(url)
 
-    if row:
-        old = row[0]
-        if price < old:
-            pct = (old - price) / old * 100
-            send_telegram_message(
-                f"📉 *Price Dropped!*\n{name}\nOld: ₹{old}\nNew: ₹{price}\nDrop: {pct:.2f}%\n30-day low: ₹{last_30d_low(url) or price}\n{url}"
-            )
-    else:
+    # Spike guard: big jump must repeat on the next run before we trust it.
+    if old and abs(price - old) / old > SPIKE_THRESHOLD:
+        pend = get_pending(url)
+        if pend is None or abs(price - pend) / pend > CONFIRM_TOLERANCE:
+            set_pending(url, price)
+            print(f"[WARN] {name}: ₹{old} -> ₹{price} looks off, waiting for confirmation")
+            return
+        print(f"[INFO] {name}: big change confirmed (₹{old} -> ₹{price})")
+    set_pending(url, None)
+
+    if old is None:
         send_telegram_message(
-            f"📊 Started tracking:\n{name}\nCurrent price: ₹{price}\n{url}"
+            f"📊 <b>Started tracking</b>\n{html.escape(name)}\nCurrent price: ₹{price:,}\n{html.escape(url)}"
+        )
+    elif price < old:
+        pct = (old - price) / old * 100
+        low = min(last_30d_low(url) or price, price)
+        send_telegram_message(
+            f"📉 <b>Price dropped!</b>\n{html.escape(name)}\n"
+            f"Old: ₹{old:,}\nNew: ₹{price:,}\nDrop: {pct:.1f}%\n30-day low: ₹{low:,}\n{html.escape(url)}"
         )
 
     save_price(url, site, name, price)
-    export_csv()
-    generate_graph(url)
-
     print(f"[INFO] Saved {name} → ₹{price}")
 
-# ---------- CSV & Graph ----------
-def export_csv():
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("SELECT url, site, product_name, price, checked_at FROM price_history ORDER BY checked_at ASC")
-    rows = cur.fetchall()
-    conn.close()
-    with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["url", "site", "product_name", "price", "checked_at"])
-        writer.writerows(rows)
 
-def generate_graph(url):
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("SELECT price, checked_at FROM price_history WHERE url = ? ORDER BY checked_at ASC", (url,))
-    rows = cur.fetchall()
-    conn.close()
-    if not rows: return
+# ---------- CSV & graphs ----------
+def export_csv():
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT url, site, product_name, price, checked_at FROM price_history ORDER BY checked_at ASC"
+        ).fetchall()
+    with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["url", "site", "product_name", "price", "checked_at"])
+        w.writerows(rows)
+
+
+def graph_filename(url):
+    # dashboard/index.html builds the same name — keep them in sync
+    return re.sub(r"[^a-zA-Z0-9]+", "_", url) + ".png"
+
+
+def generate_graph(url, name):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT price, checked_at FROM price_history WHERE url = ? ORDER BY checked_at ASC", (url,)
+        ).fetchall()
+    if not rows:
+        return
     prices = [r[0] for r in rows]
     times = [datetime.fromisoformat(r[1]) for r in rows]
     os.makedirs(GRAPHS_DIR, exist_ok=True)
-    fname = os.path.join(GRAPHS_DIR, re.sub(r"[^a-zA-Z0-9]+", "_", url) + ".png")
-    plt.figure(figsize=(6,3))
-    plt.plot(times, prices, marker="o")
-    plt.savefig(fname)
-    plt.close()
 
-def last_30d_low(url):
-    cutoff = datetime.utcnow() - timedelta(days=30)
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("SELECT MIN(price) FROM price_history WHERE url = ? AND checked_at >= ?", (url, cutoff.isoformat()))
-    row = cur.fetchone()
-    conn.close()
-    return row[0] if row else None
+    fig, ax = plt.subplots(figsize=(8, 3.2))
+    ax.step(times, prices, where="post", linewidth=1.8, color="#2b6cb0")
+    ax.set_title(name, fontsize=11)
+    ax.set_ylabel("₹")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{int(v):,}"))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b %y"))
+    ax.grid(alpha=0.3)
+    lo = min(prices)
+    ax.axhline(lo, color="#38a169", linestyle="--", linewidth=1)
+    ax.annotate(f"low ₹{lo:,}", xy=(times[0], lo), xytext=(0, 4),
+                textcoords="offset points", fontsize=8, color="#38a169")
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    fig.savefig(os.path.join(GRAPHS_DIR, graph_filename(url)), dpi=110)
+    plt.close(fig)
+
 
 # ---------- Main ----------
 def main():
     init_db()
     try:
-        with open(PRODUCTS_FILE, "r") as f:
+        with open(PRODUCTS_FILE, "r", encoding="utf-8") as f:
             products = json.load(f)
-    except:
-        print("Cannot read products.json")
+    except Exception as e:
+        print("Cannot read products.json:", e)
         return
 
     for item in products:
         try:
             check_item(item)
-            time.sleep(3)
         except Exception as e:
-            print("Error:", e)
+            print("Error on", item.get("url"), "->", e)
+        time.sleep(3)
+
+    export_csv()
+    for item in products:
+        try:
+            generate_graph(item["url"], item.get("name") or item["url"])
+        except Exception as e:
+            print("Graph error:", e)
+
 
 if __name__ == "__main__":
     main()
