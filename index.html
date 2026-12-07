@@ -82,6 +82,21 @@ td a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
 .feed time{color:var(--faint);font-size:12px}
 .delta{font-weight:600;font-variant-numeric:tabular-nums}
 .delta.down{color:var(--good)}.delta.up{color:var(--bad)}
+.when{display:grid;gap:16px}
+.next{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px 32px;align-items:center}
+@media(max-width:800px){.next{grid-template-columns:1fr}}
+.next{background:var(--ink);color:var(--bg);border-radius:18px;padding:24px}
+.next small{display:block;font-size:11px;letter-spacing:.8px;text-transform:uppercase;opacity:.6;margin-bottom:10px}
+.next .days{font-family:'Instrument Serif',serif;font-size:64px;line-height:1;letter-spacing:-1px}
+.next .days span{font-size:22px;letter-spacing:0;margin-left:6px}
+.next h4{font-size:17px;font-weight:600;margin:12px 0 4px}
+.next p{font-size:13px;opacity:.7}
+.later{list-style:none;font-size:13px;border-left:1px solid color-mix(in srgb,var(--bg) 20%,transparent);padding-left:24px}
+@media(max-width:800px){.later{border-left:0;padding-left:0;border-top:1px solid color-mix(in srgb,var(--bg) 20%,transparent);padding-top:12px}}
+.later li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;opacity:.85}
+.call{font-weight:600;white-space:normal;text-align:left!important;min-width:220px}
+.call.buy{color:var(--good)}.call.wait{color:var(--mid)}.call.oos,.call.meh{color:var(--soft)}
+.note{font-size:12.5px;color:var(--faint);margin-top:12px;max-width:80ch}
 .how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
 .how div{border-top:1px solid var(--line);padding-top:14px;font-size:13.5px;color:var(--soft)}
 .how b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
@@ -107,6 +122,15 @@ footer a{color:var(--soft)}
 
   <div class="models" id="models"></div>
   <div class="err" id="err" hidden>Couldn't load the price data. Try refreshing in a minute.</div>
+
+  <section>
+    <div class="sechead"><h3>When to buy</h3></div>
+    <div class="when">
+      <div class="next" id="next"></div>
+      <div class="tablewrap"><table id="calls"></table></div>
+    </div>
+    <p class="note">Predictions use the price a store lists. Sale-time bank cards, exchange offers and coupons aren't included (Flipkart gives most of its sale discount that way), so the price you pay in a sale can be lower. Sale dates for next year are estimates based on this year's.</p>
+  </section>
 
   <section>
     <div class="sechead">
@@ -321,6 +345,80 @@ function renderChart(){
 }
 function niceStep(raw){ const p = 10**Math.floor(Math.log10(raw)); const n = raw/p; return (n<1.5?1:n<3.5?2:n<7.5?5:10)*p; }
 
+
+// ---------- sales: what happened, what's next ----------
+// Past windows are measured against the data. Next dates are estimates from 2026's calendar.
+const PAST_SALES = [
+  {name:'Republic Day sales', start:'2026-01-16', end:'2026-01-26'},
+  {name:'Prime Day', start:'2026-07-04', end:'2026-07-06', store:'amazon'},
+  {name:'Big Billion Days & Great Indian Festival', start:'2026-10-08', end:'2026-10-22'},
+];
+const NEXT_SALES = [
+  {name:'Republic Day sales', when:'2027-01-16', label:'around 16 Jan 2027', why:'In 2026 Amazon started on 16 Jan and Flipkart on 17 Jan. Dates for 2027 aren’t announced yet.'},
+  {name:'Amazon Prime Day', when:'2027-07-04', label:'early July 2027', why:'Prime Day ran 4–6 July in 2026.'},
+  {name:'New iPhone launch', when:'2027-09-10', label:'mid-September 2027', why:'Older models usually get cheaper once Apple launches new ones.'},
+  {name:'Big Billion Days & Great Indian Festival', when:'2027-10-01', label:'late Sep – early Oct 2027', why:'They started 8–9 Oct in 2026.'},
+];
+const D = s => Date.parse(s+'T00:00:00+05:30');
+function upcoming(){ const now=Date.now(); return NEXT_SALES.map(x=>({...x, t:D(x.when), days:Math.ceil((D(x.when)-now)/DAY)})).filter(x=>x.days>0).sort((a,b)=>a.t-b.t); }
+
+// how much each listing's price fell during each past sale (vs the 30 days before)
+function saleDrops(L){
+  const out = [];
+  for (const w of PAST_SALES){
+    if (w.store && w.store !== L.site) continue;
+    const S=D(w.start), E=D(w.end)+DAY;
+    const before = L.daily.filter(d=>d.t>=S-30*DAY && d.t<S).map(d=>d.p);
+    const during = L.daily.filter(d=>d.t>=S && d.t<E).map(d=>d.p);
+    if (before.length < 5 || !during.length) continue;
+    const b = median(before), low = Math.min(...during);
+    out.push({sale:w.name, year:w.start.slice(0,4), store:L.store, before:b, low, drop:(b-low)/b});
+  }
+  return out;
+}
+
+function renderWhen(){
+  const up = upcoming(), next = up[0];
+  $('next').innerHTML = next ? `<div><small>Next big sale in</small><div class="days">${next.days}<span>days</span></div></div>
+    <div><h4>${next.name}</h4><p>Expected ${next.label}. ${next.why}</p></div>
+    <ul class="later">${up.slice(1).map(x=>`<li><span>${x.name}</span><span>${x.label}</span></li>`).join('')}</ul>` : '';
+
+  const models = [...new Set(listings.map(l=>l.model))];
+  const rows = models.map(m=>{
+    const ls = listings.filter(l=>l.model===m);
+    const live = ls.filter(l=>l.hasPrice && l.priceFresh && !l.oos);
+    const best = live.length ? live.reduce((a,b)=>b.now<a.now?b:a) : null;
+    const drops = ls.flatMap(saleDrops);
+    const real = drops.filter(d=>d.drop>=0.01).sort((a,b)=>b.drop-a.drop);
+    const top = real[0];
+    let history;
+    if (!drops.length) history = '<span style="color:var(--faint)">Not enough history yet</span>';
+    else if (!top) history = 'Listed price didn’t drop in past sales';
+    else history = `${top.sale} ${top.year}: ${top.store} cut it <b>${Math.round(top.drop*100)}%</b> (${inr(top.before)} → ${inr(top.low)})`;
+
+    // 1-year low, best-of-stores
+    const since = Date.now()-365*DAY, perDay={};
+    for (const l of ls) for (const d of l.daily) if (d.t>=since) perDay[d.t]=Math.min(perDay[d.t]??Infinity, d.p);
+    const vals = Object.values(perDay), lo = vals.length ? Math.min(...vals) : null;
+
+    let cls, call, guess = '—';
+    if (!best){ cls='oos'; call = ls.some(l=>l.oos) ? 'Sold out right now. Wait for stock.' : 'Waiting for the first price.'; }
+    else {
+      if (top) guess = inr(Math.round(best.now*(1-top.drop)/100)*100);
+      const sale = up[0];
+      const span = vals.length;
+      if (lo && span >= 14 && best.now <= lo*1.03){ cls='buy'; call='Buy now. It’s at its lowest price in a year.'; }
+      else if (top && top.drop>=0.03 && sale && sale.days<=75){ cls='wait'; call=`Wait ${sale.days} days for the ${sale.name}.`; }
+      else if (top && top.drop>=0.03){ cls='wait'; call=`Wait for the ${sale.name}, ${sale.label}.`; }
+      else if (drops.length){ cls='meh'; call='Sales haven’t moved the listed price much. Buy when you need it, and use a bank offer.'; }
+      else { cls='meh'; call = span < 14 ? `Just started tracking. Check back before the ${up[0]?.name}.` : `No sale history yet. Check again around the ${up[0]?.name}.`; }
+    }
+    return `<tr><td>${m}</td><td>${best?'<b>'+inr(best.now)+'</b>':'<span class="oosb">'+(ls.some(l=>l.oos)?'Out of stock':'—')+'</span>'}</td>
+      <td style="white-space:normal;text-align:left;min-width:220px">${history}</td><td>${guess}</td><td class="call ${cls}">${call}</td></tr>`;
+  }).join('');
+  $('calls').innerHTML = `<thead><tr><th>Model</th><th>Now</th><th style="text-align:left">What past sales did</th><th>If a sale repeats</th><th style="text-align:left">Our call</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
 function renderTable(){
   $('table').innerHTML = `<thead><tr><th>Listing</th><th>Now</th><th>Lowest</th><th>Highest</th><th>Tracked since</th><th>Last checked</th></tr></thead><tbody>` +
     listings.map(l=>`<tr>
@@ -361,7 +459,7 @@ Promise.all([load(), loadStock()]).then(([txt, stock]) => {
   listings = parse(txt, stock);
   const lastT = Math.max(...listings.map(l=>Math.max(l.last?.t||0, l.stockChecked||0)));
   $('updated').textContent = 'Last check ' + ago(lastT);
-  renderModels(); renderPick(); renderLegend(); renderChart(); renderTable(); renderFeed();
+  renderModels(); renderWhen(); renderPick(); renderLegend(); renderChart(); renderTable(); renderFeed();
 }).catch(() => { $('err').hidden = false; $('updated').textContent = 'Offline'; });
 </script>
 </body>
