@@ -166,7 +166,7 @@ footer a{color:var(--soft)}
   </section>
 
   <footer>
-    <span>Built by <a href="https://github.com/abhiramiramadas">abhi</a>. Prices are for information only, so check the store before you buy.</span>
+    <span>Built by <a href="https://github.com/abhiramiramadas">abhi</a>. Prices are for information only, so check the store before you buy.<span id="amzdisc"></span></span>
     <a href="https://github.com/abhiramiramadas/Pricehistory">Source and raw data</a>
   </footer>
 </main>
@@ -188,6 +188,8 @@ const $ = id => document.getElementById(id);
 const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const fmtDay = (t, y) => new Date(t).toLocaleDateString('en-IN', {day:'numeric', month:'short', ...(y ? {year:'numeric'} : {})});
 const median = a => { const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const stamp = t => new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const asOf = L => L.site==='amazon' && L.last ? ` <small style="color:var(--faint);font-weight:400">(as of ${stamp(L.last.t)})</small>` : '';
 const ago = t => { const h=(Date.now()-t)/36e5; if(h<1) return Math.max(1,Math.round(h*60))+' min ago'; if(h<48) return Math.round(h)+' h ago'; return Math.round(h/24)+' days ago'; };
 
 let listings = [], range = 90, hidden = new Set(), pick = null;
@@ -227,6 +229,8 @@ function parse(txt, stock){
       out.push(L);
     }
     L.storage = st.storage;
+    L.paused = st.paused || null;
+    if (st.tag && L.site==='amazon') L.url = L.url + (L.url.includes('?')?'&':'?') + 'tag=' + encodeURIComponent(st.tag), window.__amzTag = st.tag;
     L.inStock = st.in_stock;
     L.stockChecked = st.checked_at ? Date.parse(st.checked_at+'Z') : null;
     L.stockSince = st.since ? Date.parse(st.since+'Z') : null;
@@ -247,10 +251,10 @@ function renderModels(){
     if (!buyable.length){
       verdicts.push('oos');
       const lastL = priced.length ? priced.reduce((a,b)=> a.last.t > b.last.t ? a : b) : null;
-      const allOos = ls.length && ls.every(l=>l.oos);
+      const allOos = ls.some(l=>l.oos) && ls.every(l=>l.oos || l.paused);
       return `<article class="model dim">
         <h2>${m}${storage?' · '+storage:''}</h2>
-        <div class="verdict oos">${allOos ? '✕ Out of stock everywhere' : !priced.length ? '◌ First price check pending' : '… Not updating right now'}</div>
+        <div class="verdict oos">${allOos ? (ls.every(l=>l.oos) ? '✕ Out of stock everywhere' : '✕ Out of stock on '+ls.filter(l=>l.oos).map(l=>l.store).join(' & ')) : !priced.length ? '◌ First price check pending' : '… Not updating right now'}</div>
         <div class="big">${lastL ? inr(lastL.now) : '—'}</div>
         <div class="where">${lastL ? `Last seen on ${lastL.store}, ${fmtDay(lastL.last.t,true)}` : allOos ? 'No price seen yet' : 'Just added. The bot checks every 2 hours'}${ls.filter(l=>l.oos).length ? ' · '+ls.filter(l=>l.oos).map(l=>l.store+' out of stock').join(' · ') : ''}</div>
       </article>`;
@@ -264,17 +268,18 @@ function renderModels(){
     const lo = Math.min(...vals), hi = Math.max(...vals), med = median(vals);
     const pos = hi===lo ? 0 : Math.min(1, Math.max(0, (best.now-lo)/(hi-lo)));
     let cls, text;
-    if (best.now <= lo*1.03){ cls='good'; text='Great time to buy'; }
+    if (vals.length < 14){ cls='oos'; text='Just started tracking'; }
+    else if (best.now <= lo*1.03){ cls='good'; text='Great time to buy'; }
     else if (best.now <= med){ cls='mid'; text='Decent price'; }
     else { cls='bad'; text='It’s been cheaper. Wait for a sale'; }
     verdicts.push(cls);
-    const other = pool.filter(l=>l!==best).map(l=> `${l.store} is ${inr(l.now-best.now)} more`).concat(ls.filter(l=>l.oos).map(l=>`${l.store} out of stock`)).concat(ls.filter(l=>!l.oos && l.hasPrice && !l.priceFresh).map(l=>`${l.store} not updating`)).join(' · ');
+    const other = pool.filter(l=>l!==best).map(l=> `${l.store} is ${inr(l.now-best.now)} more`).concat(ls.filter(l=>l.oos).map(l=>`${l.store} out of stock`)).concat(ls.filter(l=>!l.oos && l.paused).map(l=>`${l.store} paused`)).concat(ls.filter(l=>!l.oos && !l.paused && l.hasPrice && !l.priceFresh).map(l=>`${l.store} not updating`)).join(' · ');
     const allLow = Math.min(...priced.map(l=>l.low)), allLowL = priced.find(l=>l.low===allLow);
     return `<article class="model">
       <h2>${m}${storage?' · '+storage:''}</h2>
-      <div class="verdict ${cls}">${cls==='good'?'●':cls==='mid'?'◐':'○'} ${text}</div>
+      <div class="verdict ${cls}">${cls==='good'?'●':cls==='mid'?'◐':cls==='oos'?'◌':'○'} ${text}</div>
       <div class="big">${inr(best.now)}</div>
-      <div class="where">Cheapest on <b style="color:${STORE_COL[best.site]}">${best.store}</b>${other ? ' · '+other : ''}</div>
+      <div class="where">Cheapest on <b style="color:${STORE_COL[best.site]}">${best.store}</b>${asOf(best)}${other ? ' · '+other : ''}</div>
       <div class="bar"><span style="left:${pos*100}%"></span></div>
       <div class="barlabels"><span>1-year low ${inr(lo)}</span><span>high ${inr(hi)}</span></div>
       <div class="facts">
@@ -423,9 +428,9 @@ function renderTable(){
   $('table').innerHTML = `<thead><tr><th>Listing</th><th>Now</th><th>Lowest</th><th>Highest</th><th>Tracked since</th><th>Last checked</th></tr></thead><tbody>` +
     listings.map(l=>`<tr>
       <td><span class="store" style="background:${STORE_COL[l.site]}"></span><a href="${l.url}" target="_blank" rel="noopener">${l.model} · ${l.store}</a>${l.storage?' <span style="color:var(--faint)">'+l.storage+'</span>':''}</td>
-      <td>${l.oos ? '<span class="oosb">Out of stock</span>' : l.hasPrice ? '<b>'+inr(l.now)+'</b>' : '—'}</td><td>${l.hasPrice?inr(l.low):'—'}</td><td>${l.hasPrice?inr(l.high):'—'}</td>
+      <td>${l.oos ? '<span class="oosb">Out of stock</span>' : l.hasPrice && !l.paused ? '<b>'+inr(l.now)+'</b>'+asOf(l) : l.paused ? '<span style="color:var(--faint)">paused</span>' : '—'}</td><td>${l.hasPrice?inr(l.low):'—'}</td><td>${l.hasPrice?inr(l.high):'—'}</td>
       <td>${l.hasPrice ? fmtDay(l.daily[0].t,true) : 'just added'}</td>
-      <td>${(()=>{ const t = Math.max(l.last?.t||0, l.stockChecked||0); return t ? ago(t) : 'not yet'; })()}${l.oos || !l.hasPrice || l.priceFresh ? '' : '<span class="stale">price not updating</span>'}</td></tr>`).join('') + '</tbody>';
+      <td>${(()=>{ const t = Math.max(l.last?.t||0, l.stockChecked||0); return t ? ago(t) : 'not yet'; })()}${l.paused ? '<span class="stale">Amazon blocks the bot. Waiting for API keys</span>' : l.oos || !l.hasPrice || l.priceFresh ? '' : '<span class="stale">price not updating</span>'}</td></tr>`).join('') + '</tbody>';
 }
 
 function renderFeed(){
@@ -459,6 +464,7 @@ Promise.all([load(), loadStock()]).then(([txt, stock]) => {
   listings = parse(txt, stock);
   const lastT = Math.max(...listings.map(l=>Math.max(l.last?.t||0, l.stockChecked||0)));
   $('updated').textContent = 'Last check ' + ago(lastT);
+  if (window.__amzTag) $('amzdisc').textContent = ' As an Amazon Associate I earn from qualifying purchases. Amazon prices and availability are accurate as of the time shown and may change.';
   renderModels(); renderWhen(); renderPick(); renderLegend(); renderChart(); renderTable(); renderFeed();
 }).catch(() => { $('err').hidden = false; $('updated').textContent = 'Offline'; });
 </script>

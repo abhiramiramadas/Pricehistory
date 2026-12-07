@@ -24,6 +24,16 @@ from bs4 import BeautifulSoup
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
 
+# Amazon blocks plain page requests with a CAPTCHA, so Amazon prices come from
+# Amazon's official Creators API instead. Needs an Amazon Associates (India)
+# account with API access; set these four as GitHub Actions secrets.
+AMAZON_CREDENTIAL_ID = os.getenv("AMAZON_CREDENTIAL_ID")
+AMAZON_CREDENTIAL_SECRET = os.getenv("AMAZON_CREDENTIAL_SECRET")
+AMAZON_CREDENTIAL_VERSION = os.getenv("AMAZON_CREDENTIAL_VERSION")
+AMAZON_PARTNER_TAG = os.getenv("AMAZON_PARTNER_TAG")
+AMAZON_API_ON = all([AMAZON_CREDENTIAL_ID, AMAZON_CREDENTIAL_SECRET,
+                     AMAZON_CREDENTIAL_VERSION, AMAZON_PARTNER_TAG])
+
 DB_PATH = "prices.db"
 PRODUCTS_FILE = "products.json"
 CSV_PATH = "prices.csv"
@@ -354,23 +364,85 @@ def extract_price(html_text, url):
     return None
 
 
+# ---------- Amazon (official API) ----------
+AMAZON = {}          # asin -> (price or None, in_stock True/False/None)
+AMAZON_STATUS = "off"  # off | ok | error
+
+
+def asin_of(url):
+    m = re.search(r"/(?:dp|gp/product)/([A-Z0-9]{10})", url)
+    return m.group(1) if m else None
+
+
+def fetch_amazon(products):
+    """One batched Creators API call for every Amazon product."""
+    global AMAZON_STATUS
+    if not AMAZON_API_ON:
+        print("Amazon API keys not set: skipping Amazon (it blocks page requests)")
+        return
+    asins = [a for a in (asin_of(p["url"]) for p in products if site_of(p["url"]) == "amazon") if a]
+    if not asins:
+        return
+    try:
+        from amazon_creatorsapi import AmazonCreatorsApi, Country
+        from creatorsapi_python_sdk.models.get_items_resource import GetItemsResource as R
+        api = AmazonCreatorsApi(
+            credential_id=AMAZON_CREDENTIAL_ID,
+            credential_secret=AMAZON_CREDENTIAL_SECRET,
+            version=AMAZON_CREDENTIAL_VERSION,
+            tag=AMAZON_PARTNER_TAG,
+            country=Country.IN,
+        )
+        items = api.get_items(
+            asins,
+            resources=[R.OFFERS_V2_DOT_LISTINGS_DOT_PRICE,
+                       R.OFFERS_V2_DOT_LISTINGS_DOT_AVAILABILITY,
+                       R.OFFERS_V2_DOT_LISTINGS_DOT_IS_BUY_BOX_WINNER],
+            include_unavailable=True,
+        )
+    except Exception as e:
+        AMAZON_STATUS = "error"
+        print("Amazon API error:", e)
+        return
+    AMAZON_STATUS = "ok"
+    for it in items:
+        listings = (getattr(getattr(it, "offers_v2", None), "listings", None) or [])
+        if not listings:
+            AMAZON[it.asin] = (None, False)  # no buyable offer
+            continue
+        best = next((l for l in listings if getattr(l, "is_buy_box_winner", False)), listings[0])
+        money = getattr(getattr(best, "price", None), "money", None)
+        price = to_int(getattr(money, "amount", None))
+        av = getattr(best, "availability", None)
+        av_txt = f"{getattr(av, 'type', '') or ''} {getattr(av, 'message', '') or ''}".lower()
+        if any(w in av_txt for w in ("out", "unavailable")):
+            in_stock = False
+        elif price is not None:
+            in_stock = True
+        else:
+            in_stock = None
+        AMAZON[it.asin] = (price if valid(price) else None, in_stock)
+
+
 # ---------- Main check ----------
 def check_item(item):
     url = item.get("url")
     name = item.get("name") or url
     site = site_of(url)
 
-    page = get_page(url)
-    if not page:
-        print("Failed to fetch", url)
-        return
-    if site == "amazon" and "validatecaptcha" in page.lower():
-        print("Amazon served a captcha page, skipping", name)
-        return
-
-    soup = BeautifulSoup(page, "html.parser")
-    in_stock = detect_stock(soup, site)
-    price = extract_price(page, url)
+    if site == "amazon":
+        got = AMAZON.get(asin_of(url))
+        if got is None:
+            return  # API off or item not returned: leave Amazon alone
+        price, in_stock = got
+    else:
+        page = get_page(url)
+        if not page:
+            print("Failed to fetch", url)
+            return
+        soup = BeautifulSoup(page, "html.parser")
+        in_stock = detect_stock(soup, site)
+        price = extract_price(page, url)
     if in_stock is None and price is not None:
         in_stock = True
 
@@ -450,6 +522,10 @@ def export_stock(products):
             "checked_at": c,
             "since": ch,
         }
+        if data[u]["site"] == "amazon" and AMAZON_PARTNER_TAG:
+            data[u]["tag"] = AMAZON_PARTNER_TAG
+        if data[u]["site"] == "amazon" and AMAZON_STATUS != "ok":
+            data[u]["paused"] = "api_off" if AMAZON_STATUS == "off" else "api_error"
     with open(STOCK_PATH, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, sort_keys=True)
 
@@ -497,6 +573,7 @@ def main():
         print("Cannot read products.json:", e)
         return
 
+    fetch_amazon(products)
     for item in products:
         try:
             check_item(item)

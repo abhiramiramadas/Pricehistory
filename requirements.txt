@@ -1,3 +1,4 @@
 requests
 beautifulsoup4
 matplotlib
+python-amazon-paapi==7.1.0
