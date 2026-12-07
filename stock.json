@@ -3,6 +3,7 @@
     "checked_at": null,
     "in_stock": null,
     "name": "Apple iPhone 15 (Amazon)",
+    "paused": "api_off",
     "since": null,
     "site": "amazon",
     "storage": "128 GB"
@@ -11,6 +12,7 @@
     "checked_at": null,
     "in_stock": null,
     "name": "Apple iPhone 15 Pro (Amazon)",
+    "paused": "api_off",
     "since": null,
     "site": "amazon",
     "storage": "128 GB"
@@ -19,6 +21,7 @@
     "checked_at": null,
     "in_stock": null,
     "name": "Apple iPhone 17 Pro (Amazon)",
+    "paused": "api_off",
     "since": null,
     "site": "amazon",
     "storage": "256 GB"
@@ -27,6 +30,7 @@
     "checked_at": null,
     "in_stock": null,
     "name": "Apple iPhone 16 (Amazon)",
+    "paused": "api_off",
     "since": null,
     "site": "amazon",
     "storage": "128 GB"
@@ -35,6 +39,7 @@
     "checked_at": null,
     "in_stock": null,
     "name": "Apple iPhone 16 Pro (Amazon)",
+    "paused": "api_off",
     "since": null,
     "site": "amazon",
     "storage": "128 GB"
@@ -43,12 +48,13 @@
     "checked_at": null,
     "in_stock": null,
     "name": "Apple iPhone 17 (Amazon)",
+    "paused": "api_off",
     "since": null,
     "site": "amazon",
     "storage": "256 GB"
   },
   "https://www.flipkart.com/apple-15-pro-natural-titanium-128-gb/p/itm7ffb1e9990edd": {
-    "checked_at": "2026-12-07T18:45:59.830426",
+    "checked_at": "2026-12-07T18:55:21.643277",
     "in_stock": false,
     "name": "Apple iPhone 15 Pro (Flipkart)",
     "since": "2026-12-07T18:45:59.830426",
@@ -56,7 +62,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm6ac6485515ae4": {
-    "checked_at": "2026-12-07T18:45:44.395307",
+    "checked_at": "2026-12-07T18:55:07.020110",
     "in_stock": true,
     "name": "Apple iPhone 15 (Flipkart)",
     "since": "2026-12-07T18:45:44.395307",
@@ -64,7 +70,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-16-black-128-gb/p/itmb07d67f995271": {
-    "checked_at": "2026-12-07T18:45:48.714683",
+    "checked_at": "2026-12-07T18:55:11.179103",
     "in_stock": true,
     "name": "Apple iPhone 16 (Flipkart)",
     "since": "2026-12-07T18:45:48.714683",
@@ -72,7 +78,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-16-pro-white-titanium-128-gb/p/itm50f720fdcec51": {
-    "checked_at": "2026-12-07T18:46:07.122181",
+    "checked_at": "2026-12-07T18:55:28.817086",
     "in_stock": false,
     "name": "Apple iPhone 16 Pro (Flipkart)",
     "since": "2026-12-07T18:46:07.122181",
@@ -80,7 +86,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-17-black-256-gb/p/itm6eb39da622cdd": {
-    "checked_at": "2026-12-07T18:46:14.519413",
+    "checked_at": "2026-12-07T18:55:36.523182",
     "in_stock": false,
     "name": "Apple iPhone 17 (Flipkart)",
     "since": "2026-12-07T18:46:14.519413",
@@ -88,7 +94,7 @@
     "storage": "256 GB"
   },
   "https://www.flipkart.com/apple-iphone-17-pro-deep-blue-256-gb/p/itm239d0b996d7f0": {
-    "checked_at": "2026-12-07T18:46:21.937437",
+    "checked_at": "2026-12-07T18:55:44.161476",
     "in_stock": true,
     "name": "Apple iPhone 17 Pro (Flipkart)",
     "since": "2026-12-07T18:46:21.937437",
