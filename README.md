@@ -4,6 +4,12 @@
 
 **aka:** *“Why pay full price when you can emotionally damage websites until they leak discounts?”*
 
+### → [See the live prices](https://abhiramiramadas.github.io/Pricehistory/)
+
+Is it a good time to buy an iPhone? The site answers that from the data below, with charts, a verdict for each model and every price change.
+
+---
+
 ## 💡 What is this?
 
 This is my highly-engineered, extremely-professional, absolutely-not-held-together-by-scotch-tape Python bot that:

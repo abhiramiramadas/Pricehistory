@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pricehistory. Is it a good time to buy an iPhone?</title>
+<meta name="description" content="Live iPhone 15 and iPhone 16 prices on Amazon and Flipkart India, checked every two hours, with the full price history.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f4ef;--card:#fffdf9;--ink:#17161a;--soft:#6f6b66;--faint:#a9a49c;--line:#e4e0d7;
+  --amazon:#e47911;--flipkart:#2874f0;--good:#1f8a4c;--mid:#b7791f;--bad:#c0392b;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#111113;--card:#18181b;--ink:#efede8;--soft:#9d9a94;--faint:#5d5a56;--line:#2a2a2e;--amazon:#ff9a3c;--flipkart:#5b9bff;--good:#3fbf74;--mid:#e0a43c;--bad:#ef6a5a}}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1080px;margin:0 auto;padding:28px 22px 60px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:56px}
+.logo{font-family:'Instrument Serif',serif;font-size:28px;letter-spacing:-.3px}
+.logo i{color:var(--good);font-style:normal}
+.live{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 var(--good);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 60%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+h1{font-family:'Instrument Serif',serif;font-weight:400;font-size:clamp(40px,7vw,76px);line-height:1;letter-spacing:-1.5px;max-width:14ch}
+h1 em{color:var(--soft)}
+.lede{color:var(--soft);font-size:16px;max-width:56ch;margin:18px 0 40px}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.model{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;position:relative;overflow:hidden}
+.model h2{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:14px}
+.verdict{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:99px;margin-bottom:14px}
+.verdict.good{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+.verdict.mid{background:color-mix(in srgb,var(--mid) 16%,transparent);color:var(--mid)}
+.verdict.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.big{font-family:'Instrument Serif',serif;font-size:58px;line-height:1;letter-spacing:-1px}
+.where{font-size:13.5px;color:var(--soft);margin-top:6px}
+.where b{font-weight:600}
+.bar{margin:22px 0 6px;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--good),var(--mid),var(--bad));position:relative;opacity:.85}
+.bar span{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:var(--card);border:3px solid var(--ink);transform:translate(-50%,-50%)}
+.barlabels{display:flex;justify-content:space-between;font-size:11.5px;color:var(--soft)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;margin-top:18px;font-size:13px}
+.facts div span{display:block;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+.facts div b{font-weight:600}
+section{margin-top:64px}
+.sechead{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+h3{font-family:'Instrument Serif',serif;font-weight:400;font-size:34px;letter-spacing:-.5px}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;color:var(--soft);font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:7px;cursor:pointer;min-height:34px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.chartcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 10px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--soft);padding:2px 6px 10px}
+.legend label{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.legend input{display:none}
+.legend i{width:18px;height:3px;border-radius:2px;display:inline-block}
+.legend label.off{opacity:.35}
+.chart{position:relative}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;border-radius:10px;padding:9px 11px;min-width:170px;transform:translate(-50%,-100%);opacity:0;transition:opacity .12s;white-space:nowrap;z-index:2}
+.tip b{display:block;margin-bottom:4px;font-weight:600}
+.tip div{display:flex;justify-content:space-between;gap:14px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+th,td{text-align:right;padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--faint);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+td a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+.store{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+.stale{color:var(--mid);font-size:11.5px;display:block}
+.tablewrap{overflow-x:auto;border-radius:18px}
+.feed{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:18px}
+.feed li{display:grid;grid-template-columns:90px 1fr auto;gap:12px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--line);font-size:13.5px}
+.feed li:last-child{border-bottom:0}
+.feed time{color:var(--faint);font-size:12px}
+.delta{font-weight:600;font-variant-numeric:tabular-nums}
+.delta.down{color:var(--good)}.delta.up{color:var(--bad)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.how div{border-top:1px solid var(--line);padding-top:14px;font-size:13.5px;color:var(--soft)}
+.how b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+footer{margin-top:64px;font-size:12.5px;color:var(--faint);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+footer a{color:var(--soft)}
+.err{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;color:var(--bad)}
+@media(max-width:600px){
+  main{padding:20px 16px 48px} nav{margin-bottom:36px}
+  .big{font-size:48px} .feed li{grid-template-columns:70px 1fr auto;padding:12px 14px}
+  .feed .name{font-size:12.5px}
+}
+</style>
+</head>
+<body>
+<main>
+  <nav>
+    <div class="logo">pricehistory<i>.</i></div>
+    <div class="live"><span class="dot"></span><span id="updated">Loading prices…</span></div>
+  </nav>
+
+  <h1>Is it a good time to buy an iPhone? <em id="answer"></em></h1>
+  <p class="lede">A bot checks iPhone 15 and iPhone 16 prices on Amazon and Flipkart India every two hours, and this page compares today's price with everything it has seen so far.</p>
+
+  <div class="models" id="models"></div>
+  <div class="err" id="err" hidden>Couldn't load the price data. Try refreshing in a minute.</div>
+
+  <section>
+    <div class="sechead">
+      <h3>Price history</h3>
+      <div class="seg" id="range">
+        <button data-d="30">1M</button><button data-d="90" class="on">3M</button><button data-d="180">6M</button><button data-d="0">All</button>
+      </div>
+    </div>
+    <div class="chartcard">
+      <div class="legend" id="legend"></div>
+      <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sechead"><h3>Every listing</h3></div>
+    <div class="tablewrap"><table id="table"></table></div>
+  </section>
+
+  <section>
+    <div class="sechead"><h3>Recent price changes</h3></div>
+    <ul class="feed" id="feed"></ul>
+  </section>
+
+  <section>
+    <div class="sechead"><h3>How it works</h3></div>
+    <div class="how">
+      <div><b>Checked every 2 hours</b>A Python bot on GitHub Actions opens each product page and reads the price, without signing in or paying for any service.</div>
+      <div><b>Spikes smoothed out</b>Stores sometimes show a third-party seller or an MRP for a moment. The charts and verdicts use each day's median price so one odd reading doesn't count as a deal.</div>
+      <div><b>Telegram alerts</b>When a price really drops, the bot sends a message. This page reads the same data straight from the repo.</div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Built by <a href="https://github.com/abhiramiramadas">abhi</a>. Prices are for information only, so check the store before you buy.</span>
+    <a href="https://github.com/abhiramiramadas/Pricehistory">Source and raw data</a>
+  </footer>
+</main>
+
+<script>
+const SOURCES = [
+  'https://raw.githubusercontent.com/abhiramiramadas/Pricehistory/main/prices.csv',
+  './prices.csv'
+];
+const STORE_COL = {amazon:'var(--amazon)', flipkart:'var(--flipkart)'};
+const DASH = {'iPhone 15':'', 'iPhone 16':'6 5'};
+const DAY = 864e5;
+const $ = id => document.getElementById(id);
+const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const fmtDay = (t, y) => new Date(t).toLocaleDateString('en-IN', {day:'numeric', month:'short', ...(y ? {year:'numeric'} : {})});
+const median = a => { const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const ago = t => { const h=(Date.now()-t)/36e5; if(h<1) return Math.max(1,Math.round(h*60))+' min ago'; if(h<48) return Math.round(h)+' h ago'; return Math.round(h/24)+' days ago'; };
+
+let listings = [], range = 90, hidden = new Set();
+
+function parse(txt){
+  const rows = txt.trim().split(/\r?\n/).slice(1).map(l => {
+    const p = l.split(','); // url,site,product_name,price,checked_at (no commas inside fields)
+    return {url:p[0], site:p[1], name:p[2], price:+p[3], t:Date.parse(p[4].endsWith('Z')||p[4].includes('+') ? p[4] : p[4]+'Z')};
+  }).filter(r => r.price > 0 && !isNaN(r.t));
+  const by = {};
+  for (const r of rows) (by[r.url] ??= {url:r.url, site:r.site, name:r.name, raw:[]}).raw.push(r);
+  return Object.values(by).map(L => {
+    L.raw.sort((a,b)=>a.t-b.t);
+    L.model = (L.name.match(/iPhone \d+/)||[L.name])[0];
+    L.store = L.site[0].toUpperCase()+L.site.slice(1);
+    // daily median, keyed to local midnight
+    const days = {};
+    for (const r of L.raw){ const d = new Date(r.t); d.setHours(0,0,0,0); (days[+d] ??= []).push(r.price); }
+    L.daily = Object.entries(days).map(([t,ps]) => ({t:+t, p:median(ps)})).sort((a,b)=>a.t-b.t);
+    L.last = L.raw[L.raw.length-1];
+    L.now = L.daily[L.daily.length-1].p;
+    L.fresh = Date.now() - L.last.t < 1.5*DAY;
+    const ps = L.daily.map(d=>d.p);
+    L.low = Math.min(...ps); L.high = Math.max(...ps);
+    L.lowAt = L.daily.find(d=>d.p===L.low).t;
+    // price change events from the daily series
+    L.changes = [];
+    for (let i=1;i<L.daily.length;i++) if (L.daily[i].p !== L.daily[i-1].p) L.changes.push({t:L.daily[i].t, from:L.daily[i-1].p, to:L.daily[i].p, L});
+    return L;
+  }).sort((a,b)=> a.model.localeCompare(b.model) || a.site.localeCompare(b.site));
+}
+
+function renderModels(){
+  const models = [...new Set(listings.map(l=>l.model))];
+  const verdicts = [];
+  $('models').innerHTML = models.map(m => {
+    const ls = listings.filter(l=>l.model===m);
+    const live = ls.filter(l=>l.fresh); const pool = live.length ? live : ls;
+    const best = pool.reduce((a,b)=> b.now < a.now ? b : a);
+    // best-of-stores per day over the last year
+    const since = Date.now() - 365*DAY, perDay = {};
+    for (const l of ls) for (const d of l.daily) if (d.t >= since) perDay[d.t] = Math.min(perDay[d.t] ?? Infinity, d.p);
+    const vals = Object.values(perDay);
+    const lo = Math.min(...vals), hi = Math.max(...vals), med = median(vals);
+    const pos = hi===lo ? 0 : Math.min(1, Math.max(0, (best.now-lo)/(hi-lo)));
+    let cls, text;
+    if (best.now <= lo*1.03){ cls='good'; text='Great time to buy'; }
+    else if (best.now <= med){ cls='mid'; text='Decent price'; }
+    else { cls='bad'; text='It’s been cheaper. Wait for a sale'; }
+    verdicts.push(cls);
+    const other = pool.filter(l=>l!==best).map(l=> `${l.store} is ${inr(l.now-best.now)} more`).concat(ls.filter(l=>!l.fresh).map(l=>`${l.store} not updating`)).join(' · ');
+    const allLow = Math.min(...ls.map(l=>l.low)), allLowL = ls.find(l=>l.low===allLow);
+    return `<article class="model">
+      <h2>${m} · 128 GB</h2>
+      <div class="verdict ${cls}">${cls==='good'?'●':cls==='mid'?'◐':'○'} ${text}</div>
+      <div class="big">${inr(best.now)}</div>
+      <div class="where">Cheapest on <b style="color:${STORE_COL[best.site]}">${best.store}</b>${other ? ' · '+other : ''}</div>
+      <div class="bar"><span style="left:${pos*100}%"></span></div>
+      <div class="barlabels"><span>1-year low ${inr(lo)}</span><span>high ${inr(hi)}</span></div>
+      <div class="facts">
+        <div><span>vs 1-year low</span><b>${best.now===lo ? 'At the low' : inr(best.now-lo)+' above'}</b></div>
+        <div><span>Typical this year</span><b>${inr(med)}</b></div>
+        <div><span>Lowest ever seen</span><b>${inr(allLow)}</b> <small style="color:var(--faint)">${allLowL.store}, ${fmtDay(allLowL.lowAt,true)}</small></div>
+        <div><span>Checked</span><b>${ago(best.last.t)}</b></div>
+      </div>
+    </article>`;
+  }).join('');
+  $('answer').textContent = verdicts.every(v=>v==='good') ? 'Yes.' : verdicts.includes('good') ? 'Yes, for one of them.' : verdicts.every(v=>v==='bad') ? 'Not yet.' : 'It’s okay.';
+}
+
+function renderLegend(){
+  $('legend').innerHTML = listings.map((l,i)=>`<label class="${hidden.has(i)?'off':''}" data-i="${i}">
+    <i style="background:${STORE_COL[l.site]};${DASH[l.model]?'background:repeating-linear-gradient(90deg,'+STORE_COL[l.site]+' 0 5px,transparent 5px 8px)':''}"></i>${l.model} · ${l.store}</label>`).join('');
+  $('legend').querySelectorAll('label').forEach(el => el.onclick = () => { const i=+el.dataset.i; hidden.has(i)?hidden.delete(i):hidden.add(i); renderLegend(); renderChart(); });
+}
+
+function renderChart(){
+  const box = $('chart'), Wd = box.clientWidth || 900;
+  const W = Math.max(320, Wd), H = W < 600 ? 300 : 380, m = {l:W<600?48:62, r:12, t:12, b:28};
+  const end = Date.now(), start = range ? end - range*DAY : Math.min(...listings.map(l=>l.daily[0].t));
+  const shown = listings.map((l,i)=>({l,i,pts:l.daily.filter(d=>d.t>=start-DAY)})).filter(s=>!hidden.has(s.i) && s.pts.length);
+  const allP = shown.flatMap(s=>s.pts.map(p=>p.p));
+  let lo = Math.min(...allP), hi = Math.max(...allP); if (!isFinite(lo)){ lo=0; hi=1; }
+  const pad = (hi-lo)*.12 || 1000; lo -= pad; hi += pad;
+  const x = t => m.l + (Math.max(t,start)-start)/(end-start)*(W-m.l-m.r);
+  const y = p => m.t + (1-(p-lo)/(hi-lo))*(H-m.t-m.b);
+  // ticks
+  const step = niceStep((hi-lo)/5); let g='';
+  for (let v=Math.ceil(lo/step)*step; v<=hi; v+=step) g += `<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--faint)">${W<600 ? '₹'+Math.round(v/1000)+'k' : inr(v)}</text>`;
+  const nx = W<600 ? 3 : 6;
+  for (let k=0;k<=nx;k++){ const t=start+(end-start)*k/nx; g += `<text x="${x(t)}" y="${H-6}" text-anchor="${k===0?'start':k===nx?'end':'middle'}" font-size="11" fill="var(--faint)">${fmtDay(t, range===0)}</text>`; }
+  // step lines
+  let lines = '';
+  for (const s of shown){
+    let d = '', prev = null;
+    for (const p of s.pts){ const X=x(p.t), Y=y(p.p); d += prev===null ? `M${X},${Y}` : `H${X}V${Y}`; prev = p; }
+    if (s.l.fresh) d += `H${x(end)}`;
+    lines += `<path d="${d}" fill="none" stroke="${STORE_COL[s.l.site]}" stroke-width="2.2" stroke-dasharray="${DASH[s.l.model]}" stroke-linejoin="round"/>`;
+  }
+  box.querySelector('svg')?.remove();
+  box.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${W} ${H}" id="svg">${g}${lines}<line id="cursor" y1="${m.t}" y2="${H-m.b}" stroke="var(--soft)" stroke-dasharray="3 3" opacity="0"/><g id="dots"></g><rect x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" id="hit"/></svg>`);
+  const tip = $('tip'), svg = $('svg');
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), px = ((ev.touches?ev.touches[0].clientX:ev.clientX) - r.left) * W / r.width;
+    const t = start + (px-m.l)/(W-m.l-m.r)*(end-start); const day = new Date(t); day.setHours(0,0,0,0);
+    const vals = shown.map(s => { let v=null; for (const p of s.pts){ if (p.t<=+day) v=p; else break; } if (v && !s.l.fresh && +day > s.l.daily.at(-1).t) v=null; return {s, v}; }).filter(o=>o.v);
+    if (!vals.length){ tip.style.opacity=0; return; }
+    const X = x(+day);
+    $('cursor').setAttribute('x1',X); $('cursor').setAttribute('x2',X); $('cursor').setAttribute('opacity',1);
+    $('dots').innerHTML = vals.map(o=>`<circle cx="${X}" cy="${y(o.v.p)}" r="4" fill="var(--card)" stroke="${STORE_COL[o.s.l.site]}" stroke-width="2"/>`).join('');
+    tip.innerHTML = `<b>${fmtDay(+day,true)}</b>` + vals.sort((a,b)=>a.v.p-b.v.p).map(o=>`<div><span>${o.s.l.model} · ${o.s.l.store}</span><span>${inr(o.v.p)}</span></div>`).join('');
+    const minY = Math.min(...vals.map(o=>y(o.v.p)));
+    tip.style.left = Math.min(Math.max(X/W*r.width, 95), r.width-95)+'px'; tip.style.top = (minY/H*r.height - 12)+'px'; tip.style.opacity = 1;
+  };
+  const leave = () => { tip.style.opacity=0; $('cursor').setAttribute('opacity',0); $('dots').innerHTML=''; };
+  $('hit').addEventListener('mousemove', move); $('hit').addEventListener('touchmove', move, {passive:true}); $('hit').addEventListener('touchstart', move, {passive:true});
+  $('hit').addEventListener('mouseleave', leave); $('hit').addEventListener('touchend', () => setTimeout(leave, 1800));
+}
+function niceStep(raw){ const p = 10**Math.floor(Math.log10(raw)); const n = raw/p; return (n<1.5?1:n<3.5?2:n<7.5?5:10)*p; }
+
+function renderTable(){
+  $('table').innerHTML = `<thead><tr><th>Listing</th><th>Now</th><th>Lowest</th><th>Highest</th><th>Tracked since</th><th>Last checked</th></tr></thead><tbody>` +
+    listings.map(l=>`<tr>
+      <td><span class="store" style="background:${STORE_COL[l.site]}"></span><a href="${l.url}" target="_blank" rel="noopener">${l.model} · ${l.store}</a></td>
+      <td><b>${inr(l.now)}</b></td><td>${inr(l.low)}</td><td>${inr(l.high)}</td>
+      <td>${fmtDay(l.daily[0].t,true)}</td>
+      <td>${ago(l.last.t)}${l.fresh?'':'<span class="stale">not updating</span>'}</td></tr>`).join('') + '</tbody>';
+}
+
+function renderFeed(){
+  const ev = listings.flatMap(l=>l.changes).sort((a,b)=>b.t-a.t).slice(0,12);
+  $('feed').innerHTML = ev.map(e=>{ const d=e.to-e.from;
+    return `<li><time>${fmtDay(e.t)}</time><span class="name"><span class="store" style="background:${STORE_COL[e.L.site]}"></span>${e.L.model} · ${e.L.store} <span style="color:var(--faint)">${inr(e.from)} → ${inr(e.to)}</span></span>
+      <span class="delta ${d<0?'down':'up'}">${d<0?'↓':'↑'} ${inr(Math.abs(d))}</span></li>`; }).join('') || '<li>No changes yet.</li>';
+}
+
+async function load(){
+  for (const src of SOURCES){
+    try { const r = await fetch(src + (src.startsWith('http') ? '?t='+Math.floor(Date.now()/6e5) : ''), {cache:'no-store'}); if (r.ok) return await r.text(); } catch(e){}
+  }
+  throw new Error('no data');
+}
+
+$('range').querySelectorAll('button').forEach(b => b.onclick = () => {
+  range = +b.dataset.d; $('range').querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b)); renderChart();
+});
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderChart, 120); });
+
+load().then(txt => {
+  listings = parse(txt);
+  const lastT = Math.max(...listings.map(l=>l.last.t));
+  $('updated').textContent = 'Last check ' + ago(lastT);
+  renderModels(); renderLegend(); renderChart(); renderTable(); renderFeed();
+}).catch(() => { $('err').hidden = false; $('updated').textContent = 'Offline'; });
+</script>
+</body>
+</html>
