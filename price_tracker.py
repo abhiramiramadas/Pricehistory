@@ -214,6 +214,8 @@ def site_of(url):
         return "amazon"
     if "myg." in u:
         return "myg"
+    if "croma.com" in u:
+        return "croma"
     return "other"
 
 
@@ -238,7 +240,8 @@ def price_from_jsonld(soup):
 
     for tag in soup.find_all("script", type="application/ld+json"):
         try:
-            data = json.loads(tag.string or tag.get_text() or "")
+            # strict=False: some shops leave raw newlines inside JSON strings
+            data = json.loads(tag.string or tag.get_text() or "", strict=False)
         except Exception:
             continue
         for p in walk(data):
@@ -249,6 +252,8 @@ def price_from_jsonld(soup):
 
 
 # ---------- Stock ----------
+NO_STOCK_INFO = {"croma"}
+
 OUT_PHRASES = (
     "currently unavailable",
     "currently out of stock",
@@ -351,6 +356,12 @@ def extract_price(html_text, url):
     if site == "flipkart":
         return price_from_jsonld(soup) or price_from_selectors(soup, FLIPKART_SELECTORS)
 
+    if site == "croma":
+        # Croma ships its own price state in the page; its JSON-LD is often malformed.
+        m = re.search(r'"pdpPriceData":\{"sellingPrice":\{"value":"([\d.]+)"', html_text)
+        n = to_int(m.group(1)) if m else None
+        return n if valid(n) else price_from_jsonld(soup)
+
     # generic shop: structured data, then meta tags
     n = price_from_jsonld(soup)
     if n:
@@ -443,7 +454,8 @@ def check_item(item):
         soup = BeautifulSoup(page, "html.parser")
         in_stock = detect_stock(soup, site)
         price = extract_price(page, url)
-    if in_stock is None and price is not None:
+    # Croma checks stock per pincode, so its pages never say. Leave it unknown.
+    if in_stock is None and price is not None and site not in NO_STOCK_INFO:
         in_stock = True
 
     if in_stock is False:

@@ -11,9 +11,9 @@
 <style>
 :root{
   --bg:#f6f4ef;--card:#fffdf9;--ink:#17161a;--soft:#6f6b66;--faint:#a9a49c;--line:#e4e0d7;
-  --amazon:#e47911;--flipkart:#2874f0;--good:#1f8a4c;--mid:#b7791f;--bad:#c0392b;
+  --amazon:#e47911;--flipkart:#2874f0;--croma:#0f9f8a;--good:#1f8a4c;--mid:#b7791f;--bad:#c0392b;
 }
-@media (prefers-color-scheme:dark){:root{--bg:#111113;--card:#18181b;--ink:#efede8;--soft:#9d9a94;--faint:#5d5a56;--line:#2a2a2e;--amazon:#ff9a3c;--flipkart:#5b9bff;--good:#3fbf74;--mid:#e0a43c;--bad:#ef6a5a}}
+@media (prefers-color-scheme:dark){:root{--bg:#111113;--card:#18181b;--ink:#efede8;--soft:#9d9a94;--faint:#5d5a56;--line:#2a2a2e;--amazon:#ff9a3c;--flipkart:#5b9bff;--croma:#2fd1b6;--good:#3fbf74;--mid:#e0a43c;--bad:#ef6a5a}}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -118,7 +118,7 @@ footer a{color:var(--soft)}
   </nav>
 
   <h1>Is it a good time to buy an iPhone? <em id="answer"></em></h1>
-  <p class="lede">A bot checks the iPhone 15, 16 and 17, and their Pro models, on Amazon and Flipkart India every two hours. This page compares today's price with everything it has seen so far, and says when a phone is out of stock.</p>
+  <p class="lede">A bot checks the iPhone 15, 16 and 17, and their Pro models, on Flipkart, Croma and Amazon India every two hours. This page compares today's price with everything it has seen so far, and says when a phone is out of stock.</p>
 
   <div class="models" id="models"></div>
   <div class="err" id="err" hidden>Couldn't load the price data. Try refreshing in a minute.</div>
@@ -180,7 +180,7 @@ const STOCK_SOURCES = [
   'https://raw.githubusercontent.com/abhiramiramadas/Pricehistory/main/stock.json',
   './stock.json'
 ];
-const STORE_COL = {amazon:'var(--amazon)', flipkart:'var(--flipkart)'};
+const STORE_COL = {amazon:'var(--amazon)', flipkart:'var(--flipkart)', croma:'var(--croma)'};
 const modelOf = name => (name.match(/iPhone \d+(?: Pro Max| Pro| Plus|e)?/)||[name])[0];
 const modelKey = m => { const n=+(m.match(/\d+/)||[0])[0]; return n*10 + (/Pro Max/.test(m)?3:/Pro/.test(m)?2:/Plus/.test(m)?1:0); };
 const DAY = 864e5;
@@ -189,6 +189,7 @@ const inr = n => '₹' + Math.round(n).toLocaleString('en-IN');
 const fmtDay = (t, y) => new Date(t).toLocaleDateString('en-IN', {day:'numeric', month:'short', ...(y ? {year:'numeric'} : {})});
 const median = a => { const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
 const stamp = t => new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const noStock = L => L.site==='croma' && L.inStock==null ? ' <small style="color:var(--faint);font-weight:400">(stock not shown)</small>' : '';
 const asOf = L => L.site==='amazon' && L.last ? ` <small style="color:var(--faint);font-weight:400">(as of ${stamp(L.last.t)})</small>` : '';
 const ago = t => { const h=(Date.now()-t)/36e5; if(h<1) return Math.max(1,Math.round(h*60))+' min ago'; if(h<48) return Math.round(h)+' h ago'; return Math.round(h/24)+' days ago'; };
 
@@ -279,7 +280,7 @@ function renderModels(){
       <h2>${m}${storage?' · '+storage:''}</h2>
       <div class="verdict ${cls}">${cls==='good'?'●':cls==='mid'?'◐':cls==='oos'?'◌':'○'} ${text}</div>
       <div class="big">${inr(best.now)}</div>
-      <div class="where">Cheapest on <b style="color:${STORE_COL[best.site]}">${best.store}</b>${asOf(best)}${other ? ' · '+other : ''}</div>
+      <div class="where">Cheapest on <b style="color:${STORE_COL[best.site]}">${best.store}</b>${asOf(best)}${noStock(best)}${other ? ' · '+other : ''}</div>
       <div class="bar"><span style="left:${pos*100}%"></span></div>
       <div class="barlabels"><span>1-year low ${inr(lo)}</span><span>high ${inr(hi)}</span></div>
       <div class="facts">
@@ -428,7 +429,7 @@ function renderTable(){
   $('table').innerHTML = `<thead><tr><th>Listing</th><th>Now</th><th>Lowest</th><th>Highest</th><th>Tracked since</th><th>Last checked</th></tr></thead><tbody>` +
     listings.map(l=>`<tr>
       <td><span class="store" style="background:${STORE_COL[l.site]}"></span><a href="${l.url}" target="_blank" rel="noopener">${l.model} · ${l.store}</a>${l.storage?' <span style="color:var(--faint)">'+l.storage+'</span>':''}</td>
-      <td>${l.oos ? '<span class="oosb">Out of stock</span>' : l.hasPrice && !l.paused ? '<b>'+inr(l.now)+'</b>'+asOf(l) : l.paused ? '<span style="color:var(--faint)">paused</span>' : '—'}</td><td>${l.hasPrice?inr(l.low):'—'}</td><td>${l.hasPrice?inr(l.high):'—'}</td>
+      <td>${l.oos ? '<span class="oosb">Out of stock</span>' : l.hasPrice && !l.paused ? '<b>'+inr(l.now)+'</b>'+asOf(l)+noStock(l) : l.paused ? '<span style="color:var(--faint)">paused</span>' : '—'}</td><td>${l.hasPrice?inr(l.low):'—'}</td><td>${l.hasPrice?inr(l.high):'—'}</td>
       <td>${l.hasPrice ? fmtDay(l.daily[0].t,true) : 'just added'}</td>
       <td>${(()=>{ const t = Math.max(l.last?.t||0, l.stockChecked||0); return t ? ago(t) : 'not yet'; })()}${l.paused ? '<span class="stale">Amazon blocks the bot. Waiting for API keys</span>' : l.oos || !l.hasPrice || l.priceFresh ? '' : '<span class="stale">price not updating</span>'}</td></tr>`).join('') + '</tbody>';
 }
