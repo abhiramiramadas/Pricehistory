@@ -2,19 +2,63 @@
   {
     "url": "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm6ac6485515ae4",
     "flipkart_pid": "MOBGTAGPXUWEXXWY",
-    "name": "Apple iPhone 15 (Flipkart)"
+    "name": "Apple iPhone 15 (Flipkart)",
+    "storage": "128 GB"
   },
   {
     "url": "https://www.flipkart.com/apple-iphone-16-black-128-gb/p/itmb07d67f995271",
     "flipkart_pid": "MOBH4DQFG8NKFRDY",
-    "name": "Apple iPhone 16 (Flipkart)"
+    "name": "Apple iPhone 16 (Flipkart)",
+    "storage": "128 GB"
   },
   {
     "url": "https://www.amazon.in/Apple-iPhone-15-128-GB/dp/B0CHX1W1XY",
-    "name": "Apple iPhone 15 (Amazon)"
+    "name": "Apple iPhone 15 (Amazon)",
+    "storage": "128 GB"
   },
   {
     "url": "https://www.amazon.in/iPhone-16-128-GB-Control/dp/B0DGJHBX5Y",
-    "name": "Apple iPhone 16 (Amazon)"
+    "name": "Apple iPhone 16 (Amazon)",
+    "storage": "128 GB"
+  },
+  {
+    "url": "https://www.flipkart.com/apple-15-pro-natural-titanium-128-gb/p/itm7ffb1e9990edd",
+    "name": "Apple iPhone 15 Pro (Flipkart)",
+    "storage": "128 GB"
+  },
+  {
+    "url": "https://www.amazon.in/Apple-iPhone-15-Pro-128/dp/B0CHX7V9TY",
+    "name": "Apple iPhone 15 Pro (Amazon)",
+    "storage": "128 GB"
+  },
+  {
+    "url": "https://www.flipkart.com/apple-iphone-16-pro-white-titanium-128-gb/p/itm50f720fdcec51",
+    "name": "Apple iPhone 16 Pro (Flipkart)",
+    "storage": "128 GB"
+  },
+  {
+    "url": "https://www.amazon.in/iPhone-16-Pro-128-GB/dp/B0DGJH94KM",
+    "name": "Apple iPhone 16 Pro (Amazon)",
+    "storage": "128 GB"
+  },
+  {
+    "url": "https://www.flipkart.com/apple-iphone-17-black-256-gb/p/itm6eb39da622cdd",
+    "name": "Apple iPhone 17 (Flipkart)",
+    "storage": "256 GB"
+  },
+  {
+    "url": "https://www.amazon.in/iPhone-17-256-Promotion-Resistance/dp/B0FQFYXCC4",
+    "name": "Apple iPhone 17 (Amazon)",
+    "storage": "256 GB"
+  },
+  {
+    "url": "https://www.flipkart.com/apple-iphone-17-pro-deep-blue-256-gb/p/itm239d0b996d7f0",
+    "name": "Apple iPhone 17 Pro (Flipkart)",
+    "storage": "256 GB"
+  },
+  {
+    "url": "https://www.amazon.in/dp/B0FQFYYPZF",
+    "name": "Apple iPhone 17 Pro (Amazon)",
+    "storage": "256 GB"
   }
 ]

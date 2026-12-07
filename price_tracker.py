@@ -27,6 +27,7 @@ CHAT_ID = os.getenv("CHAT_ID")
 DB_PATH = "prices.db"
 PRODUCTS_FILE = "products.json"
 CSV_PATH = "prices.csv"
+STOCK_PATH = "stock.json"
 GRAPHS_DIR = "graphs"
 
 # Anything outside this range is not an iPhone price (EMI, accessories, etc.)
@@ -74,6 +75,13 @@ def init_db():
             checked_at TEXT
         )""")
         conn.execute("""
+        CREATE TABLE IF NOT EXISTS stock_status (
+            url TEXT PRIMARY KEY,
+            in_stock INTEGER,
+            checked_at TEXT,
+            changed_at TEXT
+        )""")
+        conn.execute("""
         CREATE TABLE IF NOT EXISTS pending_price (
             url TEXT PRIMARY KEY,
             price INTEGER,
@@ -112,6 +120,27 @@ def set_pending(url, price):
                 "INSERT OR REPLACE INTO pending_price (url, price, seen_at) VALUES (?,?,?)",
                 (url, price, now_utc().isoformat()),
             )
+
+
+def get_stock(url):
+    with db() as conn:
+        row = conn.execute("SELECT in_stock FROM stock_status WHERE url = ?", (url,)).fetchone()
+    return None if row is None else bool(row[0])
+
+
+def set_stock(url, in_stock):
+    """Saves the latest stock state. Returns the previous state (None if new)."""
+    prev = get_stock(url)
+    now = now_utc().isoformat()
+    with db() as conn:
+        if prev is None or prev != in_stock:
+            conn.execute(
+                "INSERT OR REPLACE INTO stock_status (url, in_stock, checked_at, changed_at) VALUES (?,?,?,?)",
+                (url, int(in_stock), now, now),
+            )
+        else:
+            conn.execute("UPDATE stock_status SET checked_at = ? WHERE url = ?", (now, url))
+    return prev
 
 
 def last_30d_low(url):
@@ -209,6 +238,59 @@ def price_from_jsonld(soup):
     return None
 
 
+# ---------- Stock ----------
+OUT_PHRASES = (
+    "currently unavailable",
+    "currently out of stock",
+    "temporarily out of stock",
+    "this item is currently out of stock",
+    "we don't know when or if this item will be back in stock",
+)
+
+
+def stock_from_jsonld(soup):
+    """True / False from schema.org availability, or None if the page doesn't say."""
+    for tag in soup.find_all("script", type="application/ld+json"):
+        txt = (tag.string or tag.get_text() or "").lower()
+        if "availability" not in txt:
+            continue
+        if "outofstock" in txt or "soldout" in txt or "discontinued" in txt:
+            return False
+        if "instock" in txt or "limitedavailability" in txt or "preorder" in txt:
+            return True
+    return None
+
+
+def detect_stock(soup, site):
+    """True = can be bought, False = out of stock, None = can't tell."""
+    s = stock_from_jsonld(soup)
+    if s is not None:
+        return s
+    if site == "amazon":
+        if soup.select_one("#outOfStock"):
+            return False
+        avail = soup.select_one("#availability")
+        if avail:
+            t = avail.get_text(" ", strip=True).lower()
+            if any(p in t for p in OUT_PHRASES) or "out of stock" in t:
+                return False
+            if "in stock" in t or "left in stock" in t:
+                return True
+        if soup.select_one("#add-to-cart-button") or soup.select_one("#buy-now-button"):
+            return True
+        return None
+    if site == "flipkart":
+        # Only the main buy box: other storage variants on the same page can say
+        # "Out of stock" without the selected one being sold out.
+        text = soup.get_text(" ", strip=True).lower()
+        if "this item is currently out of stock" in text or "currently unavailable" in text:
+            return False
+        if re.search(r"\bsold out\b", text) and "notify me" in text:
+            return False
+        return None
+    return None
+
+
 # Order matters: most specific (the main buy box) first.
 AMAZON_SELECTORS = [
     "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen",
@@ -282,7 +364,30 @@ def check_item(item):
     if not page:
         print("Failed to fetch", url)
         return
+    if site == "amazon" and "validatecaptcha" in page.lower():
+        print("Amazon served a captcha page, skipping", name)
+        return
+
+    soup = BeautifulSoup(page, "html.parser")
+    in_stock = detect_stock(soup, site)
     price = extract_price(page, url)
+    if in_stock is None and price is not None:
+        in_stock = True
+
+    if in_stock is False:
+        prev = set_stock(url, False)
+        print(f"[INFO] {name} is out of stock")
+        if prev is True:
+            send_telegram_message(f"😶 <b>Out of stock</b>\n{html.escape(name)}\n{html.escape(url)}")
+        return
+    if in_stock is True:
+        prev = set_stock(url, True)
+        if prev is False:
+            msg = f"✅ <b>Back in stock</b>\n{html.escape(name)}"
+            if price:
+                msg += f"\nPrice: ₹{price:,}"
+            send_telegram_message(msg + f"\n{html.escape(url)}")
+
     if price is None:
         print("No valid price found for", name)
         return
@@ -325,6 +430,28 @@ def export_csv():
         w = csv.writer(f)
         w.writerow(["url", "site", "product_name", "price", "checked_at"])
         w.writerows(rows)
+
+
+def export_stock(products):
+    """stock.json: one entry per tracked product, so the site can list phones
+    that are sold out and have never had a price."""
+    with db() as conn:
+        rows = conn.execute("SELECT url, in_stock, checked_at, changed_at FROM stock_status").fetchall()
+    status = {u: (s, c, ch) for u, s, c, ch in rows}
+    data = {}
+    for item in products:
+        u = item["url"]
+        s, c, ch = status.get(u, (None, None, None))
+        data[u] = {
+            "name": item.get("name") or u,
+            "site": site_of(u),
+            "storage": item.get("storage", ""),
+            "in_stock": None if s is None else bool(s),
+            "checked_at": c,
+            "since": ch,
+        }
+    with open(STOCK_PATH, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
 
 
 def graph_filename(url):
@@ -378,6 +505,7 @@ def main():
         time.sleep(3)
 
     export_csv()
+    export_stock(products)
     for item in products:
         try:
             generate_graph(item["url"], item.get("name") or item["url"])
