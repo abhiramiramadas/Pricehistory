@@ -1,39 +1,39 @@
-# Temporary: checks whether Indian stores answer the price bot from GitHub Actions.
-import re
+# Temporary: checks candidate Croma / Vijay Sales pages from GitHub Actions,
+# using the same parsing the bot uses.
+import time
 
 import requests
 from bs4 import BeautifulSoup
 
-from price_tracker import COMMON_HEADERS, USER_AGENTS
+from price_tracker import (COMMON_HEADERS, USER_AGENTS, price_from_jsonld,
+                           stock_from_jsonld)
 
 H = dict(COMMON_HEADERS, **{"User-Agent": USER_AGENTS[0]})
 URLS = [
+    "https://www.croma.com/apple-iphone-15-128gb-black-/p/300652",
     "https://www.croma.com/apple-iphone-15-pro-128gb-natural-titanium-/p/300749",
+    "https://www.croma.com/apple-iphone-16-128gb-black-/p/309727",
+    "https://www.croma.com/apple-iphone-16-pro-128gb-black-titanium-/p/309725",
+    "https://www.croma.com/apple-iphone-17-256gb-black-/p/317396",
+    "https://www.croma.com/apple-iphone-17-pro-256gb-deep-blue-/p/317418",
+    "https://www.vijaysales.com/p/P220946/220946/apple-iphone-15-128gb-storage-black",
+    "https://www.vijaysales.com/p/P232288/232285/apple-iphone-16-128gb-storage-black",
     "https://www.vijaysales.com/p/P245179/245179/apple-iphone-17-256gb-storage-black",
-    "https://www.reliancedigital.in/product/apple-iphone-17-256-gb-black-mff8ru-9391619",
+    "https://www.vijaysales.com/p/P261226/261226/apple-iphone-17-256gb-storage-black",
+    "https://www.vijaysales.com/p/P245195/245196/apple-iphone-17-pro-256gb-deep-blue",
 ]
 for u in URLS:
-    print("=" * 80, "\n", u)
     try:
         r = requests.get(u, headers=H, timeout=25)
+        soup = BeautifulSoup(r.text, "html.parser")
+        names = []
+        for tag in soup.find_all("script", type="application/ld+json"):
+            s = tag.string or tag.get_text() or ""
+            if '"Product"' in s and '"name"' in s:
+                i = s.find('"name"')
+                names.append(s[i:i + 90].split(",")[0])
+        print(f"{r.status_code} | price={price_from_jsonld(soup)} | stock={stock_from_jsonld(soup)} "
+              f"| {names[:1]} | {u}")
     except Exception as e:
-        print("ERROR", e)
-        continue
-    t = r.text
-    soup = BeautifulSoup(t, "html.parser")
-    title = (soup.title.string or "").strip()[:90] if soup.title else None
-    print("status", r.status_code, "bytes", len(t), "title", title)
-    low = t.lower()
-    print("blocked-words", [w for w in ("captcha", "access denied", "are you a robot",
-                                         "cf-challenge", "request blocked") if w in low])
-    for tag in soup.find_all("script", type="application/ld+json"):
-        s = tag.string or tag.get_text() or ""
-        if '"price"' in s or "availability" in s.lower():
-            print("JSON-LD:", re.sub(r"\s+", " ", s)[:400])
-    for m in ("product:price:amount", "og:price:amount"):
-        el = soup.find("meta", attrs={"property": m})
-        if el:
-            print("META", m, el.get("content"))
-    print("rupee samples", re.findall(r"₹\s?[\d,]{5,9}", soup.get_text(" "))[:6])
-    print("stock words", [w for w in ("out of stock", "sold out", "notify me", "add to cart",
-                                      "buy now", "currently unavailable") if w in low])
+        print("ERROR", e, u)
+    time.sleep(2)
