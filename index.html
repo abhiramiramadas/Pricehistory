@@ -274,7 +274,7 @@ function renderModels(){
     else if (best.now <= med){ cls='mid'; text='Decent price'; }
     else { cls='bad'; text='It’s been cheaper. Wait for a sale'; }
     verdicts.push(cls);
-    const other = pool.filter(l=>l!==best).map(l=> `${l.store} is ${inr(l.now-best.now)} more`).concat(ls.filter(l=>l.oos).map(l=>`${l.store} out of stock`)).concat(ls.filter(l=>!l.oos && l.paused).map(l=>`${l.store} paused`)).concat(ls.filter(l=>!l.oos && !l.paused && l.hasPrice && !l.priceFresh).map(l=>`${l.store} not updating`)).join(' · ');
+    const other = pool.filter(l=>l!==best).map(l=> l.now===best.now ? `same price on ${l.store}` : `${l.store} is ${inr(l.now-best.now)} more`).concat(ls.filter(l=>l.oos).map(l=>`${l.store} out of stock`)).concat(ls.filter(l=>!l.oos && l.paused).map(l=>`${l.store} paused`)).concat(ls.filter(l=>!l.oos && !l.paused && l.hasPrice && !l.priceFresh).map(l=>`${l.store} not updating`)).join(' · ');
     const allLow = Math.min(...priced.map(l=>l.low)), allLowL = priced.find(l=>l.low===allLow);
     return `<article class="model">
       <h2>${m}${storage?' · '+storage:''}</h2>
