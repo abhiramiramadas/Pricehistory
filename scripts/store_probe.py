@@ -1,4 +1,4 @@
-# Temporary: finds where Croma and Vijay Sales put the price.
+# Temporary: looks for Croma's stock signal on an in-stock vs a likely sold-out phone.
 import json
 import re
 import time
@@ -6,55 +6,31 @@ import time
 import requests
 from bs4 import BeautifulSoup
 
-from price_tracker import COMMON_HEADERS, USER_AGENTS, price_from_jsonld
+from price_tracker import COMMON_HEADERS, USER_AGENTS
 
 H = dict(COMMON_HEADERS, **{"User-Agent": USER_AGENTS[0]})
-
-
-def get(u):
-    r = requests.get(u, headers=H, timeout=25)
-    time.sleep(2)
-    return r
-
-
-# 1. Croma: look for price fields in the raw HTML
-r = get("https://www.croma.com/apple-iphone-17-256gb-black-/p/317396")
-t = r.text
-print("CROMA status", r.status_code)
-for kw in ("sellingPrice", "offerPrice", "mrp", "\"price\"", "priceValue", "discountedPrice", "stockStatus", "inStock", "outOfStock"):
-    for m in list(re.finditer(re.escape(kw), t))[:3]:
-        print(f"  [{kw}]", re.sub(r"\s+", " ", t[max(0, m.start() - 80): m.start() + 120]))
-print("  scripts with ids:", [s.get("id") for s in BeautifulSoup(t, "html.parser").find_all("script") if s.get("id")][:10])
-print("  api hosts:", sorted(set(re.findall(r"https://api[.\w-]*croma[.\w-]*/[\w/-]{0,40}", t)))[:15])
-
-# 2. Vijay Sales: show the Product JSON-LD offers for iPhone 16
-r = get("https://www.vijaysales.com/p/P232288/232285/apple-iphone-16-128gb-storage-black")
-soup = BeautifulSoup(r.text, "html.parser")
-for tag in soup.find_all("script", type="application/ld+json"):
-    s = tag.string or tag.get_text() or ""
-    if '"Product"' in s:
-        try:
-            d = json.loads(s)
-            print("VS16 name", d.get("name"), "| url", d.get("url"), "| offers", json.dumps(d.get("offers"))[:500])
-        except Exception as e:
-            print("VS16 json err", e, s[:300])
-
-# 3. Vijay Sales: alternative URLs
 for u in [
-    "https://www.vijaysales.com/p/P261217/261217/apple-iphone-15-128-gb-storage-black",
-    "https://www.vijaysales.com/p/220946/apple-iphone-15-128-gb-storage-black",
-    "https://www.vijaysales.com/p/232285/apple-iphone-16-128-gb-storage-black",
-    "https://www.vijaysales.com/p/P232285/232285/apple-iphone-16-128-gb-storage-black",
-    "https://www.vijaysales.com/p/245196/apple-iphone-17-pro-256gb-deep-blue",
-    "https://www.vijaysales.com/p/245194/apple-iphone-17-pro-256gb-silver",
+    "https://www.croma.com/apple-iphone-17-256gb-black-/p/317396",
+    "https://www.croma.com/apple-iphone-15-pro-128gb-natural-titanium-/p/300749",
+    "https://www.croma.com/apple-iphone-16-pro-128gb-black-titanium-/p/309725",
 ]:
-    r = get(u)
-    soup = BeautifulSoup(r.text, "html.parser")
-    name = ""
+    t = requests.get(u, headers=H, timeout=25).text
+    time.sleep(2)
+    print("=" * 60, u)
+    m = re.search(r'"pdpPriceData":\{"sellingPrice":\{"value":"([\d.]+)"\}', t)
+    print("price", m.group(1) if m else None)
+    keys = sorted(set(k for k in re.findall(r'"([A-Za-z]*(?:[Ss]tock|[Aa]vailab|[Pp]urchas|[Nn]otify|[Ss]ellable|[Bb]uyable)[A-Za-z]*)"\s*:', t)))
+    print("stock-ish keys", keys[:30])
+    for k in keys[:12]:
+        mm = re.search(r'"' + re.escape(k) + r'"\s*:\s*("[^"]{0,40}"|[\w.]{1,12}|\{[^{}]{0,120}\})', t)
+        if mm:
+            print("  ", k, "=", mm.group(1))
+    soup = BeautifulSoup(t, "html.parser")
     for tag in soup.find_all("script", type="application/ld+json"):
         s = tag.string or tag.get_text() or ""
         if '"Product"' in s:
-            m = re.search(r'"name"\s*:\s*"([^"]+)"', s)
-            name = m.group(1) if m else ""
-            break
-    print(r.status_code, price_from_jsonld(soup), "|", name, "|", u)
+            try:
+                d = json.loads(s)
+                print("jsonld ok, offers:", json.dumps(d.get("offers"))[:200])
+            except Exception as e:
+                print("jsonld parse error:", e)
