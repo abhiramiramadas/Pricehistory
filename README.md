@@ -28,7 +28,7 @@ This is my highly-engineered, extremely-professional, absolutely-not-held-togeth
 ## ⚙️ How it works (in human words)
 
 1. Bot wakes up
-2. Checks **Flipkart**, **Amazon**, **myG**
+2. Checks **Flipkart** and **Croma** (Amazon is paused, see below) for the iPhone 15, 16, 17 and their Pro models, every 2 hours
 3. Sees if the iPhone price is acting cheap today
 4. If yes → sends me a message like
 
@@ -123,6 +123,17 @@ Idc.
 B.Tech Information Technology
 
 LBS Institute of Technology for Women
+---
+
+## 🧱 Limitations and trade-offs
+
+* **Amazon is paused.** Amazon shows bots a CAPTCHA, and I don't bypass those. The official Creators API needs an Associates account with recent sales, so the code for it is ready but switched off.
+* **Croma doesn't show stock.** Its pages give a price but no availability, so Croma prices are labelled "stock not shown".
+* **Scraping is fragile.** If a store changes its page layout, its price stops updating until the parser is fixed. The site shows when each price was last checked, so a stale one is visible.
+* **"Best time to buy" is a pattern, not a forecast.** It compares today's price with the past year and with how prices moved in past sale windows (Republic Day, Prime Day, the festive sales, iPhone launches). It needs 14 days of data before it says anything, and a sale that breaks the pattern will surprise it.
+* **Every 2 hours, not real time.** GitHub Actions is free but can delay scheduled runs, so a flash deal that lasts an hour can be missed.
+* **Listed price only.** Bank offers, exchange bonuses and coupons aren't included, and they're often where the real discount is.
+
 ---
 
 ## ⚠️ Disclaimer
