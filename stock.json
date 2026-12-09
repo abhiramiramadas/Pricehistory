@@ -94,15 +94,15 @@
     "storage": "256 GB"
   },
   "https://www.flipkart.com/apple-15-pro-natural-titanium-128-gb/p/itm7ffb1e9990edd": {
-    "checked_at": "2026-12-08T17:43:12.647359",
-    "in_stock": false,
+    "checked_at": "2026-12-09T03:16:24.120431",
+    "in_stock": true,
     "name": "Apple iPhone 15 Pro (Flipkart)",
-    "since": "2026-12-07T18:45:59.830426",
+    "since": "2026-12-09T03:16:24.120431",
     "site": "flipkart",
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm6ac6485515ae4": {
-    "checked_at": "2026-12-08T17:42:58.470667",
+    "checked_at": "2026-12-09T03:16:09.737092",
     "in_stock": true,
     "name": "Apple iPhone 15 (Flipkart)",
     "since": "2026-12-07T18:45:44.395307",
@@ -110,7 +110,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-16-black-128-gb/p/itmb07d67f995271": {
-    "checked_at": "2026-12-08T17:43:02.694805",
+    "checked_at": "2026-12-09T03:16:13.978480",
     "in_stock": true,
     "name": "Apple iPhone 16 (Flipkart)",
     "since": "2026-12-07T18:45:48.714683",
@@ -118,7 +118,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-16-pro-white-titanium-128-gb/p/itm50f720fdcec51": {
-    "checked_at": "2026-12-08T17:43:19.628699",
+    "checked_at": "2026-12-09T03:16:34.370600",
     "in_stock": false,
     "name": "Apple iPhone 16 Pro (Flipkart)",
     "since": "2026-12-07T18:46:07.122181",
@@ -126,7 +126,7 @@
     "storage": "128 GB"
   },
   "https://www.flipkart.com/apple-iphone-17-black-256-gb/p/itm6eb39da622cdd": {
-    "checked_at": "2026-12-08T17:43:26.720517",
+    "checked_at": "2026-12-09T03:16:41.412277",
     "in_stock": false,
     "name": "Apple iPhone 17 (Flipkart)",
     "since": "2026-12-07T18:46:14.519413",
@@ -134,7 +134,7 @@
     "storage": "256 GB"
   },
   "https://www.flipkart.com/apple-iphone-17-pro-deep-blue-256-gb/p/itm239d0b996d7f0": {
-    "checked_at": "2026-12-08T17:43:33.848034",
+    "checked_at": "2026-12-09T03:16:48.639665",
     "in_stock": true,
     "name": "Apple iPhone 17 Pro (Flipkart)",
     "since": "2026-12-07T18:46:21.937437",
