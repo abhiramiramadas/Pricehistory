@@ -152,5 +152,8 @@ I’m not saying your crush will text you after you star the repo…
 
 ---
 
+## What I learned
 
+**Scraping works until the site changes its mind.** The bot reads shop pages built for people, not an API. That's scraping, and it's fragile: when Amazon started blocking it, that source had to be paused while Flipkart and Croma kept working. Lesson: always plan for a source to break, and show which sources are working instead of silently reporting old prices.
 
+More on [View Source](https://abhiramiramadas.github.io/view-source/projects/pricehistory.html), where I explain the tech behind my projects in plain words.
